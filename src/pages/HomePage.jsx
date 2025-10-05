@@ -350,6 +350,7 @@ export const HomePage = ({
                 key={tx.id}
                 transaction={tx}
                 onClick={onEditTxn}
+                accounts={accounts}
               />
             ))
           ) : (

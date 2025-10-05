@@ -294,6 +294,7 @@ export const AllTransactionsPage = ({
                         isSelecting={isSelecting}
                         isSelected={selectedIds.has(tx.id)}
                         onClick={handleCardClick}
+                        accounts={accounts}
                       />
                     ))}
                   </div>
