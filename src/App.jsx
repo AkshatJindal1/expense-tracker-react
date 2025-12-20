@@ -214,6 +214,9 @@ function App() {
       if (data.source) involved.push(data.source);
       if (data.destination) involved.push(data.destination);
     }
+    if (!involved.includes('Splitwise') && splitAmount > 0) {
+      involved.push('Splitwise');
+    }
     const finalData = { ...data, involvedAccounts: involved };
 
     const accountsRef = collection(db, 'users', user.uid, 'accounts');
