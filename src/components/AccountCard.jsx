@@ -7,7 +7,7 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
     Wallet: 'account_balance_wallet',
     Splitwise: 'receipt_long',
   };
-  const icon = accountTypeIcons[account.type] || 'credit_score'; // Fallback icon
+  const icon = accountTypeIcons[account.type] || 'credit_score';
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
     : 'bg-white dark:bg-slate-800';
@@ -22,17 +22,21 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
           {isSelected ? 'check_circle' : 'radio_button_unchecked'}
         </span>
       )}
-      <div className="flex items-center flex-grow text-gray-800 dark:text-gray-200">
-        <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-          {icon}
-        </span>
-        <div>
-          <p className="font-normal">{account.name}</p>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            {account.type}
-          </p>
-        </div>
+      <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
+        {icon}
+      </span>
+      <div className="flex-grow text-gray-800 dark:text-gray-200">
+        <p className="font-normal">{account.name}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          {account.type}
+        </p>
       </div>
+      <p className="text-sm italic text-gray-500 dark:text-gray-400 ml-2">
+        {(account.balance || 0).toLocaleString('en-IN', {
+          style: 'currency',
+          currency: 'INR',
+        })}
+      </p>
     </div>
   );
 };

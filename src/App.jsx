@@ -562,7 +562,6 @@ function App() {
         }
 
         await batch.commit();
-        navigate('/transactions');
       }
     } catch (error) {
       console.error('Transaction save failed: ', error);
@@ -756,7 +755,10 @@ function App() {
             path="/add-transaction"
             element={
               <AddTransactionPage
-                onSave={handleSaveTransaction}
+                onSave={async (data) => {
+                  await handleSaveTransaction(data);
+                  navigate('/transactions');
+                }}
                 onBack={handleBack}
                 onDelete={(id) =>
                   showConfirmation({
@@ -771,6 +773,7 @@ function App() {
                 }
                 accounts={accounts}
                 categories={categories}
+                transactions={transactions}
                 openSelectionSheet={openSelectionSheet}
                 showError={showError}
               />

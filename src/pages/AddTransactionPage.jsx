@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AmountInput } from '../components/forms/AmountInput';
 import { DateTimeInputs } from '../components/forms/DatetimeInput';
@@ -6,12 +6,44 @@ import { FormRow } from '../components/forms/FormRow';
 import { SplitwiseInput } from '../components/forms/SplitwiseInput';
 import { ButtonSpinner } from '../components/ButtonSpinner.jsx';
 
+const TOP_N = 5;
+
+function getTopItems(transactions, field, filterFn) {
+  const counts = {};
+  transactions.forEach((tx) => {
+    if (filterFn && !filterFn(tx)) return;
+    const val = tx[field];
+    if (val) counts[val] = (counts[val] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, TOP_N)
+    .map(([val]) => val);
+}
+
+function buildOrderedItems(allItems, topKeys) {
+  if (!topKeys.length) return allItems;
+  const topSet = new Set(topKeys);
+  const topItems = topKeys
+    .filter((k) => allItems.find((i) => i.value === k))
+    .map((k) => allItems.find((i) => i.value === k));
+  const rest = allItems.filter((i) => !topSet.has(i.value));
+  if (!topItems.length) return allItems;
+  return [
+    { value: 'Recent', disabled: true },
+    ...topItems,
+    { value: 'Others', disabled: true },
+    ...rest,
+  ];
+}
+
 export const AddTransactionPage = ({
   onBack,
   onSave,
   onDelete,
   accounts,
   categories,
+  transactions = [],
   openSelectionSheet,
 }) => {
   const location = useLocation();
@@ -31,6 +63,45 @@ export const AddTransactionPage = ({
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
+  // Precompute top categories per type
+  const topCategories = useMemo(() => {
+    return {
+      Expense: getTopItems(
+        transactions,
+        'category',
+        (tx) => tx.type === 'Expense'
+      ),
+      Income: getTopItems(
+        transactions,
+        'category',
+        (tx) => tx.type === 'Income'
+      ),
+      Transfer: getTopItems(
+        transactions,
+        'category',
+        (tx) => tx.type === 'Transfer'
+      ),
+    };
+  }, [transactions]);
+
+  // Precompute top source accounts (from expenses/transfers)
+  const topSources = useMemo(() => {
+    return getTopItems(
+      transactions,
+      'source',
+      (tx) => tx.type === 'Expense' || tx.type === 'Transfer'
+    );
+  }, [transactions]);
+
+  // Precompute top destination accounts (from income/transfers)
+  const topDestinations = useMemo(() => {
+    return getTopItems(
+      transactions,
+      'destination',
+      (tx) => tx.type === 'Income' || tx.type === 'Transfer'
+    );
+  }, [transactions]);
+
   useEffect(() => {
     if (initialData) {
       setTxType(initialData.type || 'Expense');
@@ -43,7 +114,7 @@ export const AddTransactionPage = ({
         initialData.date && initialData.date.seconds
           ? new Date(initialData.date.seconds * 1000)
           : new Date();
-      setDate(d.toLocaleDateString('en-CA')); // yyyy-mm-dd format
+      setDate(d.toLocaleDateString('en-CA'));
       setTime(d.toTimeString().slice(0, 5));
       setIsSplit(initialData.splitAmount > 0);
       setSplitAmount(
@@ -57,7 +128,7 @@ export const AddTransactionPage = ({
       setSource('');
       setDestination('');
       setNotes('');
-      setDate(now.toLocaleDateString('en-CA')); // yyyy-mm-dd format
+      setDate(now.toLocaleDateString('en-CA'));
       setTime(now.toTimeString().slice(0, 5));
       setIsSplit(false);
       setSplitAmount('');
@@ -93,9 +164,7 @@ export const AddTransactionPage = ({
       setErrors(newErrors);
       return;
     }
-
     setIsSaving(true);
-
     const transactionData = {
       id: initialData?.id,
       type: txType,
@@ -117,21 +186,36 @@ export const AddTransactionPage = ({
   };
 
   const handleCategorySelect = () => {
-    const items = categories
+    const allItems = categories
       .filter((c) => c.transactionType === txType)
       .map((c) => ({ value: c.name }))
       .sort((a, b) => a.value.localeCompare(b.value));
-    openSelectionSheet('Select Category', items, category, (value) => {
+
+    const ordered = buildOrderedItems(allItems, topCategories[txType] || []);
+
+    openSelectionSheet('Select Category', ordered, category, (value) => {
       setCategory(value);
       if (errors.category) setErrors({ ...errors, category: '' });
     });
   };
 
-  const handleAccountSelect = (setter, currentValue, fieldName) => {
-    const items = accounts
-      .map((a) => ({ value: a.name, subtext: a.type }))
+  const handleAccountSelect = (setter, currentValue, fieldName, isSource) => {
+    const topKeys = isSource ? topSources : topDestinations;
+
+    const allItems = accounts
+      .map((a) => ({
+        value: a.name,
+        subtextLeft: a.type,
+        subtextRight: (a.balance || 0).toLocaleString('en-IN', {
+          style: 'currency',
+          currency: 'INR',
+        }),
+      }))
       .sort((a, b) => a.value.localeCompare(b.value));
-    openSelectionSheet('Select Account', items, currentValue, (value) => {
+
+    const ordered = buildOrderedItems(allItems, topKeys);
+
+    openSelectionSheet('Select Account', ordered, currentValue, (value) => {
       setter(value);
       if (errors[fieldName]) setErrors({ ...errors, [fieldName]: '' });
     });
@@ -210,7 +294,9 @@ export const AddTransactionPage = ({
               label="Source"
               value={source}
               placeholder="Select Source"
-              onClick={() => handleAccountSelect(setSource, source, 'source')}
+              onClick={() =>
+                handleAccountSelect(setSource, source, 'source', true)
+              }
               error={errors.source}
             />
             {errors.source && (
@@ -229,7 +315,12 @@ export const AddTransactionPage = ({
               value={destination}
               placeholder="Select Destination"
               onClick={() =>
-                handleAccountSelect(setDestination, destination, 'destination')
+                handleAccountSelect(
+                  setDestination,
+                  destination,
+                  'destination',
+                  false
+                )
               }
               error={errors.destination}
             />
@@ -299,7 +390,6 @@ export const AddTransactionPage = ({
         disabled={isSaving}
         className="fab save-fab bg-blue-600 dark:bg-blue-500 text-white"
       >
-        {' '}
         {isSaving ? (
           <ButtonSpinner />
         ) : (

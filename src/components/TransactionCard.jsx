@@ -6,7 +6,7 @@ const accountTypeIcons = {
   'Credit Card': 'credit_card',
   Wallet: 'account_balance_wallet',
   Splitwise: 'receipt_long',
-  Default: 'credit_score', // Fallback icon
+  Default: 'credit_score',
 };
 
 export const TransactionCard = ({
@@ -14,12 +14,10 @@ export const TransactionCard = ({
   isSelecting,
   isSelected,
   onClick,
-  // Make sure to pass the accounts array as a prop
   accounts = [],
 }) => {
   const tx = transaction;
 
-  // Determine amount color and sign
   const amountColor =
     tx.type === 'Income'
       ? 'text-green-600 dark:text-green-400'
@@ -28,14 +26,12 @@ export const TransactionCard = ({
         : 'text-red-600 dark:text-red-400';
   const sign = tx.type === 'Income' ? '+' : tx.type === 'Transfer' ? '' : '-';
 
-  // Determine the primary account name and icon
   const accountName = tx.source || tx.destination;
   const account = accounts.find((acc) => acc.name === accountName);
   const icon = account
     ? accountTypeIcons[account.type] || accountTypeIcons.Default
     : accountTypeIcons.Default;
 
-  // Determine the detail string (Source → Destination, etc.)
   let detailString = '';
   if (tx.type === 'Transfer') {
     detailString = `${tx.source} → ${tx.destination}`;
@@ -45,7 +41,6 @@ export const TransactionCard = ({
     detailString = tx.destination;
   }
 
-  // Determine background color for selection mode
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
     : 'bg-white dark:bg-slate-800';
@@ -69,13 +64,13 @@ export const TransactionCard = ({
       </div>
 
       {/* Details Column */}
-      <div className="flex-grow text-gray-800 dark:text-gray-200">
+      <div className="flex-grow min-w-0 text-gray-800 dark:text-gray-200">
         <p className="font-normal">{tx.category || 'Transaction'}</p>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {detailString}
         </p>
         {tx.notes && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 italic mt-1 truncate">
+          <p className="text-xs text-gray-400 dark:text-gray-500 italic mt-1 break-words">
             "{tx.notes}"
           </p>
         )}
