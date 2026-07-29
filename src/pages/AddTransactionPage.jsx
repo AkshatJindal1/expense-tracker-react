@@ -104,8 +104,15 @@ export const AddTransactionPage = ({
 
   useEffect(() => {
     if (initialData) {
+      const isSharedSource = accounts.find(
+        (a) => a.name === initialData.source
+      )?.isShared;
+      const initialAmount =
+        isSharedSource && initialData.type === 'Expense'
+          ? initialData.amount * 2.0
+          : initialData.amount;
       setTxType(initialData.type || 'Expense');
-      setAmount(initialData.amount || '');
+      setAmount(initialAmount || '');
       setCategory(initialData.category || '');
       setSource(initialData.source || '');
       setDestination(initialData.destination || '');
@@ -164,11 +171,19 @@ export const AddTransactionPage = ({
       setErrors(newErrors);
       return;
     }
+    const isSharedSource = accounts.find((a) => a.name === source)?.isShared;
+
+    // In case of shared destination, we should put the full amount first from source to shared destination,
+    // // followed by a half transfer from shared destination to splitwise. Directly implementing it in app
+    // is a bit complicated, so we are leaving that as manual entry.
     setIsSaving(true);
     const transactionData = {
       id: initialData?.id,
       type: txType,
-      amount: parseFloat(amount),
+      amount:
+        isSharedSource && txType === 'Expense'
+          ? parseFloat(amount) / 2.0
+          : parseFloat(amount),
       category,
       source: txType === 'Income' ? null : source,
       destination: txType === 'Expense' ? null : destination,
@@ -205,6 +220,7 @@ export const AddTransactionPage = ({
     const allItems = accounts
       .map((a) => ({
         value: a.name,
+        subtext: a.isShared ? 'Shared Account' : '',
         subtextLeft: a.type,
         subtextRight: (a.balance || 0).toLocaleString('en-IN', {
           style: 'currency',

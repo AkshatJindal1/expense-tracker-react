@@ -112,7 +112,7 @@ export const HomePage = ({
       if (!grouped[acc.type]) {
         grouped[acc.type] = { total: 0, accounts: [] };
       }
-      const balance = acc.balance || 0;
+      const balance = acc.isShared ? acc.balance * 2 : acc.balance || 0;
       grouped[acc.type].total += balance;
       grouped[acc.type].accounts.push({ name: acc.name, balance });
     });

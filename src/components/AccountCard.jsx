@@ -7,6 +7,9 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
     Wallet: 'account_balance_wallet',
     Splitwise: 'receipt_long',
   };
+  const displayBalance = account.isShared
+    ? account.balance * 2
+    : account.balance;
   const icon = accountTypeIcons[account.type] || 'credit_score';
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
@@ -32,7 +35,7 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
         </p>
       </div>
       <p className="text-sm italic text-gray-500 dark:text-gray-400 ml-2">
-        {(account.balance || 0).toLocaleString('en-IN', {
+        {(displayBalance || 0).toLocaleString('en-IN', {
           style: 'currency',
           currency: 'INR',
         })}

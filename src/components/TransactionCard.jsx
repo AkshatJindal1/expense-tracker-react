@@ -40,6 +40,10 @@ export const TransactionCard = ({
   } else {
     detailString = tx.destination;
   }
+  let amount = tx.amount;
+  if (account.isShared && tx.type === 'Expense') {
+    amount *= 2.0; // Display the full amount for shared accounts
+  }
 
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
@@ -80,7 +84,7 @@ export const TransactionCard = ({
       <div className="text-right ml-2 flex-shrink-0">
         <p className={`font-bold text-lg ${amountColor}`}>
           {sign}{' '}
-          {tx.amount.toLocaleString('en-IN', {
+          {amount.toLocaleString('en-IN', {
             style: 'currency',
             currency: 'INR',
           })}

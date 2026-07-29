@@ -16,6 +16,7 @@ export const AddAccountPage = ({
   const [initialBalance, setInitialBalance] = useState(
     initialData?.balance || '0'
   );
+  const [isShared, setIsShared] = useState(false);
   const [errors, setErrors] = useState({});
 
   const validate = () => {
@@ -36,7 +37,11 @@ export const AddAccountPage = ({
       id: initialData?.id,
       name,
       type,
-      balance: parseFloat(initialBalance) || 0,
+      // If the account is shared, we store half the balance which is my share.
+      balance: isShared
+        ? parseFloat(initialBalance) / 2.0
+        : parseFloat(initialBalance) || 0,
+      isShared: isShared,
     };
     // Don't update balance if editing, only set on creation
     if (isEditing) {
@@ -115,6 +120,29 @@ export const AddAccountPage = ({
           <p className="text-red-600 dark:text-red-400 text-sm">
             {errors.type}
           </p>
+        )}
+        {!isEditing && (
+          <label className="cursor-pointer bg-white dark:bg-slate-800 p-3 rounded-lg flex items-center justify-between">
+            <div className="flex items-center">
+              <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
+                group
+              </span>
+              <div className="flex flex-col">
+                <span className="text-gray-800 dark:text-gray-200">
+                  Shared Account
+                </span>
+                <span className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                  Displays 2x balance on Dashboard
+                </span>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={isShared}
+              onChange={(e) => setIsShared(e.target.checked)}
+              className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-700"
+            />
+          </label>
         )}
         {!isEditing && (
           <div>
