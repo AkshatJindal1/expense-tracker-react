@@ -204,6 +204,24 @@ export const monthStats = (summary, now = new Date()) => {
   };
 };
 
+/**
+ * Parses "your share" of a joint account, typed as a percentage, into the
+ * stored fraction. Must be more than 0 and less than 100 (100% is simply a
+ * personal account). Rounded to 0.01% so shares like 33.33 stay exact.
+ * @param {string|number} percent
+ * @returns {{ myShare: number } | { error: string }}
+ */
+export const parseSharePercent = (percent) => {
+  const value = Number(percent);
+  if (String(percent).trim() === '' || !Number.isFinite(value)) {
+    return { error: 'Enter your share as a percentage.' };
+  }
+  if (value <= 0 || value >= 100) {
+    return { error: 'Your share must be between 0% and 100%.' };
+  }
+  return { myShare: Math.round(value * 100) / 10000 };
+};
+
 /** History filters with nothing selected. */
 export const EMPTY_FILTERS = Object.freeze({
   startDate: '',

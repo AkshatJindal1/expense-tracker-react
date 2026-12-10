@@ -10,6 +10,7 @@ import {
   netWorth,
   formatDayHeading,
   monthStats,
+  parseSharePercent,
   spendingAgainstAvailable,
   getAnalyticsIds,
   isJointAccount,
@@ -837,5 +838,19 @@ describe('monthStats', () => {
       avgPerTransaction: 0,
       categories: [],
     });
+  });
+});
+
+describe('parseSharePercent', () => {
+  it('turns a percentage into the stored share', () => {
+    expect(parseSharePercent('50')).toEqual({ myShare: 0.5 });
+    expect(parseSharePercent('33.33')).toEqual({ myShare: 0.3333 });
+    expect(parseSharePercent(60)).toEqual({ myShare: 0.6 });
+  });
+
+  it('rejects empty, non-numeric and out-of-range values', () => {
+    for (const bad of ['', ' ', 'abc', '0', '100', '-5', '120']) {
+      expect(parseSharePercent(bad)).toHaveProperty('error');
+    }
   });
 });

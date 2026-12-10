@@ -8,6 +8,7 @@ import {
 } from '../components/m3.jsx';
 import { useLocation } from 'react-router-dom';
 import { useAppData } from '../context/appData.js';
+import { parseSharePercent } from '../lib/transactions.js';
 
 export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
   const { openSelectionSheet } = useAppData();
@@ -21,12 +22,18 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
     initialData?.balance || '0'
   );
   const [isJoint, setIsJoint] = useState(false);
+  const [sharePercent, setSharePercent] = useState('50');
   const [errors, setErrors] = useState({});
+
+  const share = parseSharePercent(sharePercent);
 
   const validate = () => {
     const newErrors = {};
     if (!name) newErrors.name = 'Account name is required.';
     if (!type) newErrors.type = 'Account type is required.';
+    if (!isEditing && isJoint) {
+      if (share.error) newErrors.share = share.error;
+    }
     return newErrors;
   };
 
@@ -42,7 +49,9 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
     // its real balance; myShare is the user's part of its spending.
     if (!isEditing) {
       accountData.balance = parseFloat(initialBalance) || 0;
-      if (isJoint) accountData.myShare = 0.5;
+      if (isJoint) {
+        accountData.myShare = share.myShare;
+      }
     }
     onSave(accountData);
   };
@@ -102,7 +111,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
             <span className="flex-grow">
               <span className="block text-body-lg">Joint account</span>
               <span className="block text-body-sm text-on-surface-variant">
-                Shared 50/50 with your partner. Enter the real balance.
+                Shared with your partner. Enter the real balance.
               </span>
             </span>
             <label className="m3-switch shrink-0">
@@ -115,6 +124,30 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
               <span className="m3-slider"></span>
             </label>
           </div>
+        )}
+        {!isEditing && isJoint && (
+          <TextField
+            icon="percent"
+            label="Your share"
+            type="number"
+            inputMode="decimal"
+            min="1"
+            max="99"
+            value={sharePercent}
+            onChange={(e) => {
+              setSharePercent(e.target.value);
+              if (errors.share) setErrors({ ...errors, share: '' });
+            }}
+            placeholder="50"
+            error={errors.share}
+          />
+        )}
+        {!isEditing && isJoint && share.myShare && (
+          <p className="text-body-sm text-on-surface-variant px-4 -mt-1">
+            Analytics count {Math.round(share.myShare * 10000) / 100}% of this
+            account&apos;s spending and income. When either of you adds money,
+            the other&apos;s part goes on Splitwise.
+          </p>
         )}
         {!isEditing && (
           <TextField
