@@ -1,4 +1,37 @@
 import React, { useState, useEffect } from 'react';
+import { BottomSheetHandle } from './BottomSheetHandle';
+import { EMPTY_FILTERS } from '../lib/transactions.js';
+
+// Material 3 filter chip: outlined, tonal with a check when selected.
+export const FilterChip = ({ selected, onClick, children }) => (
+  <button
+    type="button"
+    aria-pressed={selected}
+    onClick={onClick}
+    className={`h-8 px-3 inline-flex items-center gap-2 rounded-m3-sm text-label-lg border transition-colors ${
+      selected
+        ? 'bg-secondary-container text-on-secondary-container border-transparent'
+        : 'border-outline text-on-surface-variant hover:bg-on-surface/5'
+    }`}
+  >
+    {selected && (
+      <span className="material-symbols-outlined text-[18px] -ml-1">check</span>
+    )}
+    {children}
+  </button>
+);
+
+const DateField = ({ label, value, onChange }) => (
+  <label className="block">
+    <span className="text-label-md text-on-surface-variant">{label}</span>
+    <input
+      type="date"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="mt-1 w-full min-w-0 h-12 px-3 rounded-m3-xs border border-outline bg-transparent text-body-lg text-on-surface outline-none focus:border-primary focus:ring-1 focus:ring-primary [color-scheme:light] dark:[color-scheme:dark]"
+    />
+  </label>
+);
 
 export const FilterSheet = ({
   isOpen,
@@ -7,7 +40,6 @@ export const FilterSheet = ({
   setFilters,
   accounts,
 }) => {
-  // State to manage whether all account filter chips are shown
   const [accountChipsExpanded, setAccountChipsExpanded] = useState(false);
   const [localFilters, setLocalFilters] = useState(filters);
 
@@ -27,143 +59,97 @@ export const FilterSheet = ({
   };
 
   const handleReset = () => {
-    const resetFilters = {
-      startDate: '',
-      endDate: '',
-      type: [],
-      account: [],
-    };
-    setLocalFilters(resetFilters);
-    setFilters(resetFilters);
+    setLocalFilters(EMPTY_FILTERS);
+    setFilters(EMPTY_FILTERS);
     onClose();
   };
 
-  const handleTypeToggle = (type) => {
-    const newTypes = localFilters.type.includes(type)
-      ? localFilters.type.filter((t) => t !== type)
-      : [...localFilters.type, type];
-    setLocalFilters((prev) => ({ ...prev, type: newTypes }));
-  };
-
-  const handleAccountToggle = (accountName) => {
-    const newAccounts = localFilters.account.includes(accountName)
-      ? localFilters.account.filter((a) => a !== accountName)
-      : [...localFilters.account, accountName];
-    setLocalFilters((prev) => ({ ...prev, account: newAccounts }));
-  };
+  const toggle = (key, value) =>
+    setLocalFilters((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(value)
+        ? prev[key].filter((v) => v !== value)
+        : [...prev[key], value],
+    }));
 
   const accountsToShow =
-    accountChipsExpanded || accounts.length <= 3
+    accountChipsExpanded || accounts.length <= 6
       ? accounts
-      : accounts.slice(0, 3);
+      : accounts.slice(0, 6);
+
   return (
     <div className="modal-overlay visible z-50" onClick={onClose}>
-      <div
-        className="bottom-sheet bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex justify-between items-center mb-4">
-          <button
-            onClick={handleReset}
-            className="text-sm text-blue-600 dark:text-blue-400"
-          >
-            Reset
-          </button>
-          <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">
-            Filters
-          </h3>
-          <button
-            onClick={handleApply}
-            className="text-sm font-medium text-blue-600 dark:text-blue-400"
-          >
-            Apply
-          </button>
-        </div>
-        <div className="space-y-4">
-          {/* Date Filters */}
+      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
+        <BottomSheetHandle />
+        <h3 className="text-title-lg text-center mb-4">Filters</h3>
+
+        <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                Start Date
-              </label>
-              <input
-                type="date"
-                className="w-full filter-input bg-gray-100 dark:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-lg p-2"
-                style={{ colorScheme: 'dark' }}
-                value={localFilters.startDate}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, startDate: e.target.value }))
-                }
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                End Date
-              </label>
-              <input
-                type="date"
-                className="w-full filter-input bg-gray-100 dark:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-lg p-2"
-                style={{ colorScheme: 'dark' }}
-                value={localFilters.endDate}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, endDate: e.target.value }))
-                }
-              />
-            </div>
+            <DateField
+              label="From"
+              value={localFilters.startDate}
+              onChange={(v) => setLocalFilters((p) => ({ ...p, startDate: v }))}
+            />
+            <DateField
+              label="To"
+              value={localFilters.endDate}
+              onChange={(v) => setLocalFilters((p) => ({ ...p, endDate: v }))}
+            />
           </div>
 
-          {/* Type Filter */}
           <div>
-            <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              Type
-            </label>
-            <div className="flex flex-wrap gap-1.5 mt-1">
+            <p className="text-title-sm mb-2">Type</p>
+            <div className="flex flex-wrap gap-2">
               {['Expense', 'Income', 'Transfer'].map((type) => (
-                <button
+                <FilterChip
                   key={type}
-                  onClick={() => handleTypeToggle(type)}
-                  className={`filter-chip ${
-                    localFilters.type.includes(type)
-                      ? 'selected bg-blue-100 text-blue-800 dark:bg-blue-500 dark:text-white border-transparent'
-                      : 'bg-white dark:bg-slate-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-slate-600'
-                  }`}
+                  selected={localFilters.type.includes(type)}
+                  onClick={() => toggle('type', type)}
                 >
                   {type}
-                </button>
+                </FilterChip>
               ))}
             </div>
           </div>
 
-          {/* Account Filter */}
           <div>
-            <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              Account
-            </label>
-            <div className="flex flex-wrap gap-1.5 mt-1">
+            <p className="text-title-sm mb-2">Account</p>
+            <div className="flex flex-wrap gap-2">
               {accountsToShow.map((acc) => (
-                <button
+                <FilterChip
                   key={acc.id}
-                  onClick={() => handleAccountToggle(acc.name)}
-                  className={`filter-chip ${
-                    localFilters.account.includes(acc.name)
-                      ? 'selected bg-blue-100 text-blue-800 dark:bg-blue-500 dark:text-white border-transparent'
-                      : 'bg-white dark:bg-slate-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-slate-600'
-                  }`}
+                  selected={localFilters.account.includes(acc.name)}
+                  onClick={() => toggle('account', acc.name)}
                 >
                   {acc.name}
-                </button>
+                </FilterChip>
               ))}
-              {/* Show the '...' button only if there are more accounts to show */}
-              {!accountChipsExpanded && accounts.length > 3 && (
+              {!accountChipsExpanded && accounts.length > 6 && (
                 <button
+                  type="button"
                   onClick={() => setAccountChipsExpanded(true)}
-                  className="filter-chip bg-white dark:bg-slate-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-slate-600"
+                  className="h-8 px-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
                 >
-                  ...
+                  {accounts.length - 6} more
                 </button>
               )}
             </div>
           </div>
+        </div>
+
+        <div className="flex justify-end gap-2 mt-6">
+          <button
+            onClick={handleReset}
+            className="h-10 px-4 rounded-full text-label-lg text-primary hover:bg-primary/10"
+          >
+            Reset
+          </button>
+          <button
+            onClick={handleApply}
+            className="h-10 px-6 rounded-full text-label-lg bg-primary text-on-primary hover:shadow-m3-1"
+          >
+            Apply
+          </button>
         </div>
       </div>
     </div>

@@ -1,4 +1,8 @@
 import React from 'react';
+import { BottomSheetHandle } from './BottomSheetHandle';
+
+const field = (item, key, fallback = null) =>
+  typeof item === 'object' && item !== null ? item[key] : fallback;
 
 export const SelectionSheet = ({ config, onClose }) => {
   if (!config.isOpen) return null;
@@ -11,38 +15,24 @@ export const SelectionSheet = ({ config, onClose }) => {
 
   return (
     <div className="modal-overlay visible z-40" onClick={onClose}>
-      <div
-        className="bottom-sheet bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-medium text-center flex-grow text-gray-800 dark:text-gray-200">
-            {config.title}
-          </h3>
-        </div>
-        <div className="grid gap-2 max-h-[50vh] overflow-y-auto">
+      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
+        <BottomSheetHandle />
+        <h3 className="text-title-lg text-center mb-3">{config.title}</h3>
+        <div className="max-h-[60vh] overflow-y-auto -mx-2">
           {config.items.map((item, index) => {
-            const value =
-              typeof item === 'object' && item !== null ? item.value : item;
-            const subtext =
-              typeof item === 'object' && item !== null ? item.subtext : null;
-            const subtextLeft =
-              typeof item === 'object' && item !== null
-                ? item.subtextLeft
-                : null;
-            const subtextRight =
-              typeof item === 'object' && item !== null
-                ? item.subtextRight
-                : null;
-            const disabled =
-              typeof item === 'object' && item !== null ? item.disabled : false;
+            const value = field(item, 'value', item);
+            const subtext = field(item, 'subtext');
+            const subtextLeft = field(item, 'subtextLeft');
+            const subtextRight = field(item, 'subtextRight');
+            const disabled = field(item, 'disabled', false);
             const isSelected = config.currentValue === value;
 
             if (disabled) {
+              // Section header, e.g. "Recent".
               return (
                 <div
                   key={value + index}
-                  className="px-2 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 select-none"
+                  className="px-4 pt-4 pb-1 text-label-md text-primary select-none"
                 >
                   {value}
                 </div>
@@ -50,40 +40,34 @@ export const SelectionSheet = ({ config, onClose }) => {
             }
 
             return (
-              <div
+              <button
+                type="button"
                 key={value + index}
                 onClick={() => handleItemClick(value, disabled)}
-                className={`selection-card p-4 rounded-lg cursor-pointer transition-colors ${
+                className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-m3-lg transition-colors ${
                   isSelected
-                    ? 'selected bg-blue-100 dark:bg-blue-900/50'
-                    : 'hover:bg-gray-100 dark:hover:bg-slate-700'
+                    ? 'bg-secondary-container text-on-secondary-container'
+                    : 'hover:bg-on-surface/5 active:bg-on-surface/10'
                 }`}
               >
-                <span
-                  className={`selection-card-main font-medium ${
-                    isSelected
-                      ? 'text-blue-700 dark:text-blue-300'
-                      : 'text-gray-800 dark:text-gray-200'
-                  }`}
-                >
-                  {value}
+                <span className="flex-grow min-w-0">
+                  <span className="block text-body-lg">{value}</span>
+                  {subtext && (
+                    <span className="block text-body-sm text-on-surface-variant">
+                      {subtext}
+                    </span>
+                  )}
+                  {(subtextLeft || subtextRight) && (
+                    <span className="flex justify-between gap-2 text-body-sm text-on-surface-variant">
+                      <span>{subtextLeft}</span>
+                      <span className="italic">{subtextRight}</span>
+                    </span>
+                  )}
                 </span>
-                {subtext && (
-                  <span className="selection-card-sub text-sm text-gray-500 dark:text-gray-400">
-                    {subtext}
-                  </span>
+                {isSelected && (
+                  <span className="material-symbols-outlined">check</span>
                 )}
-                {(subtextLeft || subtextRight) && (
-                  <div className="flex justify-between mt-0.5">
-                    <span className="text-sm text-gray-500 dark:text-gray-400">
-                      {subtextLeft}
-                    </span>
-                    <span className="text-sm italic text-gray-500 dark:text-gray-400">
-                      {subtextRight}
-                    </span>
-                  </div>
-                )}
-              </div>
+              </button>
             );
           })}
         </div>

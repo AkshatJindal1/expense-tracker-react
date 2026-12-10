@@ -8,6 +8,7 @@ import {
   computeTransactionEffects,
   describeTransactionExtras,
   netWorth,
+  formatDayHeading,
   spendingAgainstAvailable,
   getAnalyticsIds,
   isJointAccount,
@@ -767,5 +768,21 @@ describe('spendingAgainstAvailable', () => {
       over: true,
       overBy: 500,
     });
+  });
+});
+
+describe('formatDayHeading', () => {
+  // 10 Dec 2026, 00:30 in India (still 9 Dec in UTC).
+  const now = new Date('2026-12-09T19:00:00Z');
+
+  it('uses India calendar days for Today and Yesterday', () => {
+    expect(formatDayHeading('2026-12-10', now)).toBe('Today');
+    expect(formatDayHeading('2026-12-09', now)).toBe('Yesterday');
+  });
+
+  it('spells out older dates', () => {
+    expect(formatDayHeading('2026-12-08', now)).toBe(
+      'Tuesday, 8 December 2026'
+    );
   });
 });

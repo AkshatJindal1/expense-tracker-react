@@ -9,7 +9,12 @@ import {
   startAfter,
 } from 'firebase/firestore';
 import { TransactionCard } from '../components/TransactionCard';
-import { FilterSheet } from '../components/FilterSheet';
+import { FilterChip, FilterSheet } from '../components/FilterSheet';
+import {
+  EMPTY_FILTERS,
+  formatDayHeading,
+  getAnalyticsIds,
+} from '../lib/transactions.js';
 import { Spinner } from '../components/Spinner.jsx';
 import { transactionConverter } from '../lib/money.js';
 import { useAppData } from '../context/appData.js';
@@ -27,12 +32,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
-    type: [],
-    account: [],
-  });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState({ by: 'date', order: 'desc' });
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -167,7 +167,8 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     if (sort.by !== 'date') return { all: filteredTransactions };
 
     return filteredTransactions.reduce((acc, tx) => {
-      const dateKey = tx.date.toDate().toLocaleDateString('en-CA'); // YYYY-MM-DD format
+      // Same calendar days (APP_TIME_ZONE) as the analytics.
+      const dateKey = getAnalyticsIds(tx.date.toDate()).dayId;
       if (!acc[dateKey]) acc[dateKey] = [];
       acc[dateKey].push(tx);
       return acc;
@@ -199,94 +200,190 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     toggleSelectionMode();
   };
 
+  // Active filters and a non-default sort, shown as removable chips.
+  const shortDate = (value) =>
+    new Date(`${value}T12:00:00Z`).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  const activeChips = [
+    ...(filters.startDate || filters.endDate
+      ? [
+          {
+            key: 'dates',
+            label: `${filters.startDate ? shortDate(filters.startDate) : 'Start'} – ${filters.endDate ? shortDate(filters.endDate) : 'today'}`,
+            remove: () =>
+              setFilters((f) => ({ ...f, startDate: '', endDate: '' })),
+          },
+        ]
+      : []),
+    ...filters.type.map((type) => ({
+      key: `type-${type}`,
+      label: type,
+      remove: () =>
+        setFilters((f) => ({ ...f, type: f.type.filter((t) => t !== type) })),
+    })),
+    ...filters.account.map((name) => ({
+      key: `account-${name}`,
+      label: name,
+      remove: () =>
+        setFilters((f) => ({
+          ...f,
+          account: f.account.filter((a) => a !== name),
+        })),
+    })),
+    ...(sort.by === 'date' && sort.order === 'desc'
+      ? []
+      : [
+          {
+            key: 'sort',
+            label: getCurrentSortLabel(),
+            icon: 'sort',
+            remove: () => setSort({ by: 'date', order: 'desc' }),
+          },
+        ]),
+  ];
+  const hasFilters =
+    filters.startDate ||
+    filters.endDate ||
+    filters.type.length > 0 ||
+    filters.account.length > 0;
+
+  const iconButton =
+    'w-12 h-12 shrink-0 rounded-full flex items-center justify-center hover:bg-on-surface/10';
+
   return (
     <>
-      <div className="page active text-gray-800 dark:text-gray-200 min-h-screen">
-        <div className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 pt-4 px-4 pb-4">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-4">
+      <div className="page active text-on-surface min-h-screen">
+        <div
+          className={`sticky top-0 z-10 px-4 pb-3 transition-colors ${
+            isSelecting ? 'bg-secondary-container' : 'bg-surface'
+          }`}
+        >
+          {/* Top app bar; becomes a contextual bar while selecting */}
+          <header className="flex items-center h-16 -mx-2">
             {isSelecting ? (
               <>
                 <button
                   onClick={toggleSelectionMode}
-                  className="material-symbols-outlined"
+                  aria-label="Cancel selection"
+                  className={iconButton}
                 >
-                  close
+                  <span className="material-symbols-outlined">close</span>
                 </button>
-                <span className="font-medium">{selectedIds.size} selected</span>
+                <span className="text-title-lg ml-1 flex-grow text-on-secondary-container">
+                  {selectedIds.size} selected
+                </span>
                 <button
                   onClick={handleDeleteSelected}
                   disabled={selectedIds.size === 0}
-                  className="material-symbols-outlined text-red-600 dark:text-red-400 disabled:text-gray-400 dark:disabled:text-gray-600"
+                  aria-label="Delete selected"
+                  className={`${iconButton} text-error disabled:text-on-surface/40`}
                 >
-                  delete
+                  <span className="material-symbols-outlined">delete</span>
                 </button>
               </>
             ) : (
               <>
-                <div className="flex items-center">
-                  <h1 className="text-2xl font-medium">All Transactions</h1>
-                </div>
+                <h1 className="text-title-lg ml-2 flex-grow">History</h1>
                 <button
                   onClick={toggleSelectionMode}
-                  className="p-2 material-symbols-outlined"
+                  aria-label="Select transactions"
+                  className={`${iconButton} text-on-surface-variant`}
                 >
-                  select
+                  <span className="material-symbols-outlined">checklist</span>
                 </button>
               </>
             )}
-          </div>
+          </header>
 
-          {/* Search and Filter Controls */}
-          <div className="flex items-center gap-2 mt-4">
-            <div className="flex-grow relative">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400">
-                search
-              </span>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-white dark:bg-slate-800 rounded-lg p-3 pl-10 shadow-sm placeholder-gray-500 dark:placeholder-gray-400 border border-transparent focus:border-blue-500 focus:ring-0 outline-none"
-                placeholder="Search..."
-              />
-            </div>
+          {/* Material 3 search bar with filter and sort actions */}
+          <div className="flex items-center h-14 rounded-full bg-surface-container-high pl-4 pr-1 gap-2">
+            <span className="material-symbols-outlined text-on-surface-variant">
+              search
+            </span>
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Search category or notes"
+              className="flex-grow min-w-0 bg-transparent outline-none text-body-lg text-on-surface placeholder:text-on-surface-variant"
+              placeholder="Search category or notes"
+            />
             <button
               onClick={() => setIsFilterOpen(true)}
-              className="p-3 bg-white dark:bg-slate-800 rounded-lg shadow-sm"
+              aria-label="Filters"
+              className={`${iconButton} relative text-on-surface-variant`}
             >
-              <span className="material-symbols-outlined text-gray-500 dark:text-gray-400">
-                filter_list
-              </span>
+              <span className="material-symbols-outlined">filter_list</span>
+              {hasFilters && (
+                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary" />
+              )}
             </button>
             <button
               onClick={handleSortClick}
-              className="p-3 bg-white dark:bg-slate-800 rounded-lg shadow-sm"
+              aria-label="Sort"
+              className={`${iconButton} text-on-surface-variant`}
             >
-              <span className="material-symbols-outlined text-gray-500 dark:text-gray-400">
-                sort
-              </span>
+              <span className="material-symbols-outlined">swap_vert</span>
             </button>
           </div>
+
+          {activeChips.length > 0 && (
+            <div className="flex gap-2 mt-3 overflow-x-auto -mx-4 px-4 no-scrollbar">
+              {activeChips.map((chip) => (
+                <span
+                  key={chip.key}
+                  className="h-8 shrink-0 inline-flex items-center gap-1 pl-3 pr-1 rounded-m3-sm bg-secondary-container text-on-secondary-container text-label-lg"
+                >
+                  {chip.icon && (
+                    <span className="material-symbols-outlined text-[18px]">
+                      {chip.icon}
+                    </span>
+                  )}
+                  {chip.label}
+                  <button
+                    onClick={chip.remove}
+                    aria-label={`Remove ${chip.label}`}
+                    className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-on-secondary-container/10"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      close
+                    </span>
+                  </button>
+                </span>
+              ))}
+              {activeChips.length > 1 && (
+                <FilterChip
+                  selected={false}
+                  onClick={() => {
+                    setFilters(EMPTY_FILTERS);
+                    setSort({ by: 'date', order: 'desc' });
+                  }}
+                >
+                  Clear all
+                </FilterChip>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Transaction List */}
+        {/* Transaction list */}
         {loading ? (
           <Spinner />
         ) : (
-          <div className="space-y-4 px-4 pb-4">
+          <div className="px-4 pb-4">
             {Object.keys(groupedTransactions).length > 0 ? (
               Object.entries(groupedTransactions).map(([dateKey, txs]) => (
                 <div key={dateKey}>
-                  <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-4 mb-2">
-                    {new Date(dateKey).toLocaleDateString('en-US', {
-                      weekday: 'long',
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
-                  </h3>
-                  <div className="space-y-3">
+                  {/* Sorted by amount: one ungrouped list, no date heading. */}
+                  {sort.by === 'date' && (
+                    <h3 className="text-label-lg text-on-surface-variant mt-4 mb-2 px-1">
+                      {formatDayHeading(dateKey)}
+                    </h3>
+                  )}
+                  <div className="space-y-2">
                     {txs.map((tx) => (
                       <TransactionCard
                         key={tx.id}
@@ -301,18 +398,25 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
                 </div>
               ))
             ) : (
-              <p className="text-center text-gray-500 dark:text-gray-400 mt-8">
-                No transactions found.
-              </p>
+              <div className="mt-8 rounded-m3-lg bg-surface-container-low py-10 text-center text-on-surface-variant">
+                <span className="material-symbols-outlined text-[32px]">
+                  {searchTerm || hasFilters ? 'search_off' : 'receipt_long'}
+                </span>
+                <p className="text-body-md mt-1">
+                  {searchTerm || hasFilters
+                    ? 'No transactions match'
+                    : 'No transactions yet'}
+                </p>
+              </div>
             )}
             {hasMore && (
-              <div className="text-center mt-6">
+              <div className="flex justify-center mt-6">
                 <button
                   onClick={() => fetchTransactions(true)}
                   disabled={loadingMore}
-                  className="text-blue-600 dark:text-blue-400 font-medium disabled:opacity-50"
+                  className="h-10 px-6 rounded-full bg-secondary-container text-on-secondary-container text-label-lg disabled:opacity-50"
                 >
-                  {loadingMore ? 'Loading...' : 'Load More'}
+                  {loadingMore ? 'Loading…' : 'Load more'}
                 </button>
               </div>
             )}

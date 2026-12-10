@@ -164,6 +164,37 @@ export const myShareOfBalance = (account) => {
 export const netWorth = (accounts) =>
   roundMoney(accounts.reduce((sum, acc) => sum + myShareOfBalance(acc), 0));
 
+/** History filters with nothing selected. */
+export const EMPTY_FILTERS = Object.freeze({
+  startDate: '',
+  endDate: '',
+  type: [],
+  account: [],
+});
+
+/**
+ * Heading for a day in the transaction list: "Today", "Yesterday", or e.g.
+ * "Tuesday, 8 December 2026". Days are APP_TIME_ZONE calendar days.
+ * @param {string} dayId YYYY-MM-DD
+ * @param {Date} [now]
+ */
+export const formatDayHeading = (dayId, now = new Date()) => {
+  const { dayId: todayId } = getAnalyticsIds(now);
+  const { dayId: yesterdayId } = getAnalyticsIds(
+    new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  );
+  if (dayId === todayId) return 'Today';
+  if (dayId === yesterdayId) return 'Yesterday';
+  // Noon UTC on that date, formatted in UTC, is that date everywhere.
+  return new Date(`${dayId}T12:00:00Z`).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+};
+
 /** Share of available money spent before the home bar turns red. */
 export const SPENDING_WARNING_RATIO = 0.75;
 
