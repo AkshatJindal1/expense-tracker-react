@@ -9,7 +9,10 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { db } from '../firebase.js';
-import { myShareOfBalance } from '../lib/transactions.js';
+import { isJointAccount, myShareOfBalance } from '../lib/transactions.js';
+
+const formatINR = (value) =>
+  value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
 export const HomePage = ({
   user,
@@ -111,12 +114,22 @@ export const HomePage = ({
     const grouped = {};
     accounts.forEach((acc) => {
       if (!grouped[acc.type]) {
-        grouped[acc.type] = { total: 0, accounts: [] };
+        grouped[acc.type] = {
+          total: 0,
+          myTotal: 0,
+          hasJoint: false,
+          accounts: [],
+        };
       }
-      // Joint accounts count at your share, so totals are your own money.
-      const balance = myShareOfBalance(acc);
-      grouped[acc.type].total += balance;
-      grouped[acc.type].accounts.push({ name: acc.name, balance });
+      // Show real balances; for joint accounts also your share, in brackets.
+      const balance = acc.balance || 0;
+      const myBalance = myShareOfBalance(acc);
+      const isJoint = isJointAccount(acc);
+      const group = grouped[acc.type];
+      group.total += balance;
+      group.myTotal += myBalance;
+      group.hasJoint ||= isJoint;
+      group.accounts.push({ name: acc.name, balance, myBalance, isJoint });
     });
 
     return grouped;
@@ -301,10 +314,12 @@ export const HomePage = ({
                 <div
                   className={`font-medium ${group.total < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-gray-200'}`}
                 >
-                  {group.total.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
+                  {formatINR(group.total)}
+                  {group.hasJoint && (
+                    <span className="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">
+                      ({formatINR(group.myTotal)} yours)
+                    </span>
+                  )}
                 </div>
               </div>
               {expandedBalances[type] && (
@@ -318,10 +333,12 @@ export const HomePage = ({
                         {acc.name}
                       </span>
                       <span className="font-normal">
-                        {acc.balance.toLocaleString('en-IN', {
-                          style: 'currency',
-                          currency: 'INR',
-                        })}
+                        {formatINR(acc.balance)}
+                        {acc.isJoint && (
+                          <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
+                            ({formatINR(acc.myBalance)} yours)
+                          </span>
+                        )}
                       </span>
                     </div>
                   ))}
