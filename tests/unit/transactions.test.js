@@ -9,6 +9,7 @@ import {
   describeTransactionExtras,
   netWorth,
   formatDayHeading,
+  monthStats,
   spendingAgainstAvailable,
   getAnalyticsIds,
   isJointAccount,
@@ -784,5 +785,57 @@ describe('formatDayHeading', () => {
     expect(formatDayHeading('2026-12-08', now)).toBe(
       'Tuesday, 8 December 2026'
     );
+  });
+});
+
+describe('monthStats', () => {
+  const now = new Date('2026-12-10T06:00:00Z'); // 10 Dec in India
+  const summary = (id, extra = {}) => ({
+    id,
+    totalExpense: 6000,
+    totalIncome: 95000,
+    numExpenseTransactions: 4,
+    expenseCategoryTotals: {
+      Food: 1000,
+      Rent: 4500,
+      'Expense Adjustment': 500,
+      Old: 0,
+    },
+    ...extra,
+  });
+
+  it('averages a past month over all its days', () => {
+    const stats = monthStats(summary('2026-11'), now);
+    expect(stats.days).toBe(30);
+    expect(stats.avgPerDay).toBe(200);
+    expect(stats.avgPerTransaction).toBe(1500);
+  });
+
+  it('averages the current month over the days so far (India time)', () => {
+    expect(monthStats(summary('2026-12'), now).days).toBe(10);
+    expect(monthStats(summary('2026-12'), now).avgPerDay).toBe(600);
+    // 31 Dec 20:00 UTC is already 1 Jan in India.
+    const newYear = new Date('2026-12-31T20:00:00Z');
+    expect(monthStats(summary('2026-12'), newYear).days).toBe(31);
+  });
+
+  it('ranks real categories and keeps adjustments apart', () => {
+    const stats = monthStats(summary('2026-11'), now);
+    expect(stats.categories).toEqual([
+      { name: 'Rent', amount: 4500 },
+      { name: 'Food', amount: 1000 },
+    ]);
+    expect(stats.adjustments).toBe(500);
+  });
+
+  it('handles an empty month', () => {
+    const stats = monthStats({ id: '2026-02' }, now);
+    expect(stats).toMatchObject({
+      spent: 0,
+      days: 28,
+      avgPerDay: 0,
+      avgPerTransaction: 0,
+      categories: [],
+    });
   });
 });

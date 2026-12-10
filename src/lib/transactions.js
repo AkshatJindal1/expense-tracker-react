@@ -164,6 +164,46 @@ export const myShareOfBalance = (account) => {
 export const netWorth = (accounts) =>
   roundMoney(accounts.reduce((sum, acc) => sum + myShareOfBalance(acc), 0));
 
+/**
+ * Figures for one month's analytics document (rupees, as read through
+ * analyticsConverter). Averages use the days elapsed so far in the current
+ * month (APP_TIME_ZONE) and every day of past months. Balance adjustments
+ * are kept apart from real spending categories.
+ * @param {import('./types.js').Analytics & {id: string}} summary  id YYYY-MM
+ * @param {Date} [now]
+ */
+export const monthStats = (summary, now = new Date()) => {
+  const [year, month] = summary.id.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const { monthId, dayId } = getAnalyticsIds(now);
+  let days = daysInMonth;
+  if (summary.id === monthId) days = Number(dayId.slice(8));
+  else if (summary.id > monthId) days = 0;
+
+  const spent = summary.totalExpense || 0;
+  const count = summary.numExpenseTransactions || 0;
+  const entries = Object.entries(summary.expenseCategoryTotals || {});
+  const isAdjustment = ([name]) => name.includes('Adjustment');
+  const categories = entries
+    .filter((entry) => !isAdjustment(entry) && entry[1] !== 0)
+    .map(([name, amount]) => ({ name, amount }))
+    .sort((a, b) => b.amount - a.amount);
+  const adjustments = roundMoney(
+    entries.filter(isAdjustment).reduce((sum, [, amount]) => sum + amount, 0)
+  );
+
+  return {
+    spent,
+    income: summary.totalIncome || 0,
+    days,
+    count,
+    avgPerDay: days > 0 ? roundMoney(spent / days) : 0,
+    avgPerTransaction: count > 0 ? roundMoney(spent / count) : 0,
+    categories,
+    adjustments,
+  };
+};
+
 /** History filters with nothing selected. */
 export const EMPTY_FILTERS = Object.freeze({
   startDate: '',

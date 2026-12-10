@@ -1,74 +1,66 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Bar, Doughnut } from 'react-chartjs-2';
+import { Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
   BarElement,
-  Title,
   Tooltip,
-  Legend,
-  ArcElement,
 } from 'chart.js';
 import { useTheme } from '../context/theme.js';
 import { collection, query, getDocs, limit, orderBy } from 'firebase/firestore';
 import { MONTHLY_ANALYTICS, analyticsConverter } from '../lib/money.js';
+import { monthStats } from '../lib/transactions.js';
 import { db } from '../firebase';
 import { Spinner } from '../components/Spinner.jsx';
 import { useAppData } from '../context/appData.js';
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
+
+const formatRupees = (value) =>
+  value.toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  });
+
+// "2026-12" -> "Dec" / "December 2026", the same in every time zone.
+const monthName = (id, style) =>
+  new Date(`${id}-15T12:00:00Z`).toLocaleDateString('en-IN', {
+    month: style,
+    ...(style === 'long' ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+
+// A Material 3 colour role (src/theme.css) as an rgba() string for Chart.js.
+const roleColor = (role, alpha = 1) => {
+  const channels = getComputedStyle(document.documentElement)
+    .getPropertyValue(`--md-${role}`)
+    .trim()
+    .split(/\s+/)
+    .join(', ');
+  return `rgba(${channels}, ${alpha})`;
+};
+
+const CATEGORIES_SHOWN = 8;
+
+const Stat = ({ label, value, detail }) => (
+  <div className="rounded-m3-lg bg-surface-container-low p-4">
+    <p className="text-label-md text-on-surface-variant">{label}</p>
+    <p className="text-title-lg tabular-nums mt-1 truncate">{value}</p>
+    {detail && (
+      <p className="text-body-sm text-on-surface-variant mt-0.5">{detail}</p>
+    )}
+  </div>
 );
 
-export const AnalyticsPage = ({ onBack }) => {
+export const AnalyticsPage = () => {
   const { user, showError } = useAppData();
   const { resolvedTheme } = useTheme();
   const [monthlySummaries, setMonthlySummaries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedMonthData, setSelectedMonthData] = useState(null);
-
-  useEffect(() => {
-    if (monthlySummaries.length > 0) {
-      setSelectedMonthData(monthlySummaries[monthlySummaries.length - 1]);
-    }
-  }, [monthlySummaries]);
-
-  // Define chart colors based on the current theme
-  const textColor =
-    resolvedTheme === 'dark'
-      ? 'rgba(255, 255, 255, 0.8)'
-      : 'rgba(0, 0, 0, 0.8)';
-  const gridColor =
-    resolvedTheme === 'dark'
-      ? 'rgba(255, 255, 255, 0.1)'
-      : 'rgba(0, 0, 0, 0.1)';
-  const lightModeColors = [
-    '#4285F4',
-    '#DB4437',
-    '#F4B400',
-    '#0F9D58',
-    '#AB47BC',
-    '#00ACC1',
-    '#FF7043',
-    '#795548',
-  ];
-  const darkModeColors = [
-    '#8AB4F8',
-    '#F28B82',
-    '#FDD663',
-    '#81C995',
-    '#C58AF9',
-    '#78D9EC',
-    '#FFAB91',
-    '#BCAAA4',
-  ];
+  const [selectedId, setSelectedId] = useState(null);
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -88,6 +80,7 @@ export const AnalyticsPage = ({ onBack }) => {
         const querySnapshot = await getDocs(q);
         const summaries = querySnapshot.docs.map((doc) => doc.data()).reverse();
         setMonthlySummaries(summaries);
+        setSelectedId(summaries[summaries.length - 1]?.id ?? null);
       } catch (error) {
         console.error('Error fetching analytics:', error);
         showError('Failed to load analytics. Please try refreshing the page.');
@@ -98,230 +91,224 @@ export const AnalyticsPage = ({ onBack }) => {
     fetchAnalytics();
   }, [user, showError]);
 
-  const analyticsData = useMemo(() => {
-    if (monthlySummaries.length === 0 || !selectedMonthData) {
-      return {
-        avgDailySpend: 0,
-        avgTxSpend: 0,
-        sortedCategories: [],
-        sortedCategoriesWithoutAdjustment: [],
-        totalMonthlySpend: 0,
-        totalMonthlySpendWithoutAdjustment: 0,
-        monthLabels: [],
-        barChartData: [],
-        doughnutChartData: { labels: [], datasets: [{ data: [] }] },
-      };
-    }
+  const selected = monthlySummaries.find((s) => s.id === selectedId);
+  const stats = useMemo(() => selected && monthStats(selected), [selected]);
 
-    const totalMonthlySpend = selectedMonthData.totalExpense || 0;
-    const transactionCount = selectedMonthData.numExpenseTransactions || 0;
-    const expenseCategoryTotals = selectedMonthData.expenseCategoryTotals || {};
-
-    const sortedCategories = Object.entries(expenseCategoryTotals).sort(
-      (a, b) => b[1] - a[1]
+  // Chart colours come from the theme; recompute when it changes.
+  const chart = useMemo(() => {
+    const selectedIndex = monthlySummaries.findIndex(
+      (s) => s.id === selectedId
     );
-    const sortedCategoriesWithoutAdjustment = sortedCategories.filter(
-      (c) => !c[0].includes('Adjustment')
-    );
-    const totalMonthlySpendWithoutAdjustment =
-      sortedCategoriesWithoutAdjustment.reduce(
-        (sum, [, amount]) => sum + amount,
-        0
-      );
-
-    const monthLabels = monthlySummaries.map((s) =>
-      new Date(s.id + '-02').toLocaleString('default', { month: 'short' })
-    );
-    const barChartDataValues = monthlySummaries.map((s) => s.totalExpense || 0);
-
-    const doughnutLabels = sortedCategoriesWithoutAdjustment.map((c) => c[0]);
-    const doughnutData = sortedCategoriesWithoutAdjustment.map((c) => c[1]);
-
-    const avgDailySpend = totalMonthlySpend / new Date().getDate();
-    const avgTxSpend =
-      transactionCount > 0 ? totalMonthlySpend / transactionCount : 0;
-
     return {
-      avgDailySpend,
-      avgTxSpend,
-      sortedCategories,
-      totalMonthlySpend,
-      totalMonthlySpendWithoutAdjustment,
-      monthLabels,
-      barChartData: barChartDataValues,
-      doughnutChartData: {
-        labels: doughnutLabels,
+      data: {
+        labels: monthlySummaries.map((s) => monthName(s.id, 'short')),
         datasets: [
           {
-            data: doughnutData,
-            backgroundColor:
-              resolvedTheme === 'dark' ? darkModeColors : lightModeColors,
-            borderColor: resolvedTheme === 'dark' ? '#1e293b' : '#ffffff',
-            borderWidth: 2,
+            label: 'Spent',
+            data: monthlySummaries.map((s) => s.totalExpense || 0),
+            backgroundColor: monthlySummaries.map((_, i) =>
+              roleColor('primary', i === selectedIndex ? 1 : 0.35)
+            ),
+            borderRadius: { topLeft: 4, topRight: 4 },
+            borderSkipped: 'bottom',
+            maxBarThickness: 32,
           },
         ],
       },
-    };
-  }, [monthlySummaries, resolvedTheme, selectedMonthData]);
-
-  const handleBarClick = (event, elements) => {
-    if (elements.length > 0) {
-      const clickedIndex = elements[0].index;
-      setSelectedMonthData(monthlySummaries[clickedIndex]);
-    }
-  };
-
-  const barChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    scales: {
-      y: {
-        beginAtZero: true,
-        ticks: { color: textColor, callback: (value) => `₹${value / 1000}k` },
-        grid: { color: gridColor },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            backgroundColor: roleColor('inverse-surface'),
+            titleColor: roleColor('inverse-on-surface'),
+            bodyColor: roleColor('inverse-on-surface'),
+            callbacks: {
+              title: (items) =>
+                monthName(monthlySummaries[items[0].dataIndex].id, 'long'),
+              label: (item) => `Spent ${formatRupees(item.parsed.y)}`,
+            },
+          },
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            ticks: {
+              color: roleColor('on-surface-variant'),
+              maxTicksLimit: 4,
+              callback: (value) => `₹${Math.round(value / 1000)}k`,
+            },
+            grid: { color: roleColor('outline-variant', 0.5) },
+          },
+          x: {
+            border: { display: false },
+            ticks: { color: roleColor('on-surface-variant') },
+            grid: { display: false },
+          },
+        },
+        onClick: (_event, elements) => {
+          if (elements.length > 0) {
+            setSelectedId(monthlySummaries[elements[0].index].id);
+          }
+        },
       },
-      x: { ticks: { color: textColor }, grid: { display: false } },
-    },
-    onClick: handleBarClick,
-  };
-
-  const doughnutOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-  };
+    };
+    // resolvedTheme: the CSS variables behind roleColor change with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthlySummaries, selectedId, resolvedTheme]);
 
   if (loading) {
     return <Spinner />;
   }
 
+  const categories = stats?.categories ?? [];
+  const shownCategories = showAllCategories
+    ? categories
+    : categories.slice(0, CATEGORIES_SHOWN);
+  const categoryTotal = categories.reduce((sum, c) => sum + c.amount, 0);
+  const largest = categories[0]?.amount || 1;
+
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200 min-h-screen">
-      <div className="flex items-center mb-4">
-        <button onClick={onBack} className="material-symbols-outlined mr-2">
-          arrow_back
-        </button>
-        <h1 className="text-2xl font-medium">Analytics</h1>
-      </div>
-      <div className="grid grid-cols-2 gap-4 mb-6">
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm text-center">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Avg. Daily Spend
-          </p>
-          <p className="text-lg font-medium">
-            {analyticsData.avgDailySpend.toLocaleString('en-IN', {
-              style: 'currency',
-              currency: 'INR',
-            })}
-          </p>
-        </div>
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm text-center">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Avg. Transaction
-          </p>
-          <p className="text-lg font-medium">
-            {analyticsData.avgTxSpend.toLocaleString('en-IN', {
-              style: 'currency',
-              currency: 'INR',
-            })}
-          </p>
-        </div>
-      </div>
+    <div className="page active px-4 pb-4 text-on-surface min-h-screen">
+      <header className="flex items-center h-16">
+        <h1 className="text-title-lg">Analytics</h1>
+      </header>
 
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm mb-6 h-64">
-        <h2 className="text-base font-medium mb-3 text-gray-700 dark:text-gray-300">
-          Month-on-Month Spending
-        </h2>
-        <Bar
-          data={{
-            labels: analyticsData.monthLabels,
-            datasets: [
-              {
-                label: 'Total Spending',
-                data: analyticsData.barChartData,
-                backgroundColor:
-                  resolvedTheme === 'dark' ? '#8AB4F8' : '#4285F4',
-                borderRadius: 4,
-              },
-            ],
-          }}
-          options={barChartOptions}
-        />
-      </div>
-
-      {analyticsData.doughnutChartData.labels.length > 0 &&
-        selectedMonthData && (
-          <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm mb-6">
-            <h2 className="text-base font-medium mb-3 text-gray-700 dark:text-gray-300">
-              Spending for{' '}
-              {new Date(selectedMonthData.id + '-02').toLocaleString(
-                'default',
-                { month: 'long' }
-              )}
-            </h2>
-            <div className="h-64 mb-4">
-              <Doughnut
-                data={analyticsData.doughnutChartData}
-                options={doughnutOptions}
-              />
-            </div>
-            {analyticsData.totalMonthlySpendWithoutAdjustment > 0 &&
-              analyticsData.doughnutChartData.labels.map((label, index) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between py-1"
+      {monthlySummaries.length === 0 ? (
+        <div className="mt-8 rounded-m3-lg bg-surface-container-low py-10 text-center text-on-surface-variant">
+          <span className="material-symbols-outlined text-[32px]">
+            analytics
+          </span>
+          <p className="text-body-md mt-1">No analytics yet</p>
+        </div>
+      ) : (
+        <>
+          {/* Month picker */}
+          <div
+            role="tablist"
+            aria-label="Month"
+            className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 no-scrollbar"
+          >
+            {[...monthlySummaries].reverse().map((s) => {
+              const isSelected = s.id === selectedId;
+              return (
+                <button
+                  key={s.id}
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setSelectedId(s.id);
+                    setShowAllCategories(false);
+                  }}
+                  className={`h-8 px-3 shrink-0 inline-flex items-center gap-1 rounded-m3-sm text-label-lg border transition-colors ${
+                    isSelected
+                      ? 'bg-secondary-container text-on-secondary-container border-transparent'
+                      : 'border-outline text-on-surface-variant hover:bg-on-surface/5'
+                  }`}
                 >
-                  <div className="flex items-center">
-                    <span
-                      className="w-4 h-4 rounded-full mr-3"
-                      style={{
-                        backgroundColor:
-                          analyticsData.doughnutChartData.datasets[0]
-                            .backgroundColor[
-                            index %
-                              analyticsData.doughnutChartData.datasets[0]
-                                .backgroundColor.length
-                          ],
-                      }}
-                    />
-                    <span>{label}</span>
-                  </div>
-                  <span>
-                    {(
-                      (analyticsData.doughnutChartData.datasets[0].data[index] /
-                        analyticsData.totalMonthlySpendWithoutAdjustment) *
-                      100
-                    ).toFixed(1)}
-                    %
-                  </span>
-                </div>
-              ))}
+                  {isSelected && (
+                    <span className="material-symbols-outlined text-[18px] -ml-1">
+                      check
+                    </span>
+                  )}
+                  {monthName(s.id, 'short')} {s.id.slice(2, 4)}
+                </button>
+              );
+            })}
           </div>
-        )}
 
-      {selectedMonthData && (
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm">
-          <h2 className="text-base font-medium mb-3 text-gray-700 dark:text-gray-300">
-            Spending by Category
-          </h2>
-          <div id="category-summary-list">
-            {analyticsData.sortedCategories.map(([name, total]) => (
-              <div
-                key={name}
-                className="flex justify-between items-center py-2 border-b border-gray-200 dark:border-slate-700"
-              >
-                <span className="font-normal">{name}</span>
-                <span className="font-medium">
-                  {total.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
+          {/* Spending by month */}
+          <section className="mt-4 rounded-m3-lg bg-surface-container-low p-4">
+            <h2 className="text-title-sm">Spent per month</h2>
+            <p className="text-body-sm text-on-surface-variant">
+              Tap a bar to see that month
+            </p>
+            <div className="h-44 mt-3">
+              <Bar data={chart.data} options={chart.options} />
+            </div>
+          </section>
+
+          {stats && (
+            <>
+              <h2 className="text-title-md mt-6 mb-2 px-1">
+                {monthName(selected.id, 'long')}
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <Stat label="Spent" value={formatRupees(stats.spent)} />
+                <Stat label="Income" value={formatRupees(stats.income)} />
+                <Stat
+                  label="Per day"
+                  value={formatRupees(stats.avgPerDay)}
+                  detail={`over ${stats.days} ${stats.days === 1 ? 'day' : 'days'}`}
+                />
+                <Stat
+                  label="Per transaction"
+                  value={formatRupees(stats.avgPerTransaction)}
+                  detail={`${stats.count} ${stats.count === 1 ? 'expense' : 'expenses'}`}
+                />
               </div>
-            ))}
-          </div>
-        </div>
+
+              {/* Categories, ranked; bars share one scale (largest = full). */}
+              <section className="mt-6">
+                <h2 className="text-title-md mb-2 px-1">Where it went</h2>
+                {categories.length === 0 ? (
+                  <p className="rounded-m3-lg bg-surface-container-low py-6 text-center text-body-md text-on-surface-variant">
+                    No spending this month
+                  </p>
+                ) : (
+                  <div className="rounded-m3-lg bg-surface-container-low px-4 py-2">
+                    {shownCategories.map(({ name, amount }) => (
+                      <div key={name} className="py-2">
+                        <div className="flex justify-between items-baseline gap-3">
+                          <span className="text-body-lg truncate">{name}</span>
+                          <span className="shrink-0 text-right">
+                            <span className="text-title-sm tabular-nums">
+                              {formatRupees(amount)}
+                            </span>
+                            <span className="ml-2 text-label-md text-on-surface-variant tabular-nums inline-block w-9">
+                              {categoryTotal > 0
+                                ? `${Math.round((amount / categoryTotal) * 100)}%`
+                                : ''}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 rounded-full bg-surface-container-highest">
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{
+                              width: `${Math.max(0, (amount / largest) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {categories.length > CATEGORIES_SHOWN && (
+                      <button
+                        onClick={() => setShowAllCategories((v) => !v)}
+                        className="w-full h-10 mt-1 rounded-full text-label-lg text-primary hover:bg-primary/10"
+                      >
+                        {showAllCategories
+                          ? 'Show fewer'
+                          : `Show all ${categories.length}`}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {stats.adjustments !== 0 && (
+                  <p className="mt-2 px-1 text-body-sm text-on-surface-variant flex justify-between">
+                    <span>Balance adjustments (in Spent above)</span>
+                    <span className="tabular-nums">
+                      {formatRupees(stats.adjustments)}
+                    </span>
+                  </p>
+                )}
+              </section>
+            </>
+          )}
+        </>
       )}
     </div>
   );

@@ -321,10 +321,7 @@ function App() {
                 />
               }
             />
-            <Route
-              path="/analytics"
-              element={<AnalyticsPage onBack={handleBack} />}
-            />
+            <Route path="/analytics" element={<AnalyticsPage />} />
             <Route
               path="/more"
               element={<MorePage onSignOut={handleSignOut} />}
