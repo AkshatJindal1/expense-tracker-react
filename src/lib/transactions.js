@@ -156,6 +156,14 @@ export const myShareOfBalance = (account) => {
     : balance;
 };
 
+/**
+ * Your money across all accounts, in rupees: every balance, with joint
+ * accounts counted at your share. Credit cards are negative when owed and
+ * Splitwise is positive when others owe you, so a plain sum is right.
+ */
+export const netWorth = (accounts) =>
+  roundMoney(accounts.reduce((sum, acc) => sum + myShareOfBalance(acc), 0));
+
 /** The share to store on an Expense/Income, or undefined if not joint. */
 export const computeMyShare = (tx, accounts) => {
   const name =

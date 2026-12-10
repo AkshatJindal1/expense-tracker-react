@@ -21,10 +21,10 @@ export const TransactionCard = ({
 
   const amountColor =
     tx.type === 'Income'
-      ? 'text-green-600 dark:text-green-400'
+      ? 'text-green-700 dark:text-green-400'
       : tx.type === 'Transfer'
-        ? 'text-gray-500 dark:text-gray-400'
-        : 'text-red-600 dark:text-red-400';
+        ? 'text-on-surface-variant'
+        : 'text-error';
   const sign = tx.type === 'Income' ? '+' : tx.type === 'Transfer' ? '' : '-';
 
   const accountName = tx.source || tx.destination;
@@ -43,61 +43,60 @@ export const TransactionCard = ({
   }
   const amount = tx.amount;
 
-  const bgColor = isSelected
-    ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
-    : 'bg-white dark:bg-slate-800';
+  const formatINR = (value) =>
+    value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
   return (
     <div
       onClick={() => onClick(tx)}
-      className={`transaction-card p-3 rounded-lg shadow-sm flex items-center transition-all ${isSelecting ? 'cursor-pointer' : ''} ${bgColor}`}
+      className={`transaction-card flex items-center gap-3 px-4 py-3 rounded-m3-md transition-colors ${
+        isSelected
+          ? 'bg-secondary-container ring-2 ring-primary'
+          : 'bg-surface-container-low active:bg-surface-container'
+      }`}
     >
-      {isSelecting && (
-        <span className="selection-indicator material-symbols-outlined mr-3 text-blue-600 dark:text-blue-400">
-          {isSelected ? 'check_circle' : 'radio_button_unchecked'}
+      {/* Leading icon; a check mark while selecting */}
+      <span
+        className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${
+          isSelected
+            ? 'bg-primary text-on-primary'
+            : 'bg-secondary-container text-on-secondary-container'
+        }`}
+      >
+        <span className="material-symbols-outlined text-[20px]">
+          {isSelecting
+            ? isSelected
+              ? 'check'
+              : 'radio_button_unchecked'
+            : icon}
         </span>
-      )}
+      </span>
 
-      {/* Icon Column */}
-      <div className="mr-3">
-        <span className="material-symbols-outlined text-gray-500 dark:text-gray-400">
-          {icon}
-        </span>
-      </div>
-
-      {/* Details Column */}
-      <div className="flex-grow min-w-0 text-gray-800 dark:text-gray-200">
-        <p className="font-normal">{tx.category || 'Transaction'}</p>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+      <div className="flex-grow min-w-0">
+        <p className="text-body-lg text-on-surface break-words">
+          {tx.category || 'Transaction'}
+        </p>
+        <p className="text-body-sm text-on-surface-variant break-words">
           {detailString}
         </p>
         {tx.notes && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 italic mt-1 break-words">
-            "{tx.notes}"
+          <p className="text-body-sm text-on-surface-variant italic mt-0.5 break-words">
+            {tx.notes}
           </p>
         )}
       </div>
 
-      {/* Amount Column */}
-      <div className="text-right ml-2 flex-shrink-0">
-        <p className={`font-bold text-lg ${amountColor}`}>
-          {sign}{' '}
-          {amount.toLocaleString('en-IN', {
-            style: 'currency',
-            currency: 'INR',
-          })}
+      <div className="text-right shrink-0 max-w-[40%]">
+        <p
+          className={`text-title-md tabular-nums whitespace-nowrap ${amountColor}`}
+        >
+          {sign}
+          {sign && ' '}
+          {formatINR(amount)}
         </p>
         {describeTransactionExtras(tx).map(({ label, amount: value }) => (
-          <p
-            key={label}
-            className="font-bold text-xs text-gray-500 dark:text-gray-400"
-          >
-            ({label}:{' '}
-            {value.toLocaleString('en-IN', {
-              style: 'currency',
-              currency: 'INR',
-            })}
-            )
+          <p key={label} className="text-label-sm text-on-surface-variant">
+            {label}: {formatINR(value)}
           </p>
         ))}
       </div>

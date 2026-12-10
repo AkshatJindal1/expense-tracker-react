@@ -10,9 +10,11 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase.js';
 import {
+  APP_TIME_ZONE,
   getAnalyticsIds,
   isJointAccount,
   myShareOfBalance,
+  netWorth,
 } from '../lib/transactions.js';
 import {
   DAILY_ANALYTICS,
@@ -31,7 +33,7 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
     accounts,
     showError,
   } = useAppData();
-  const [expandedSummary, setExpandedSummary] = useState(null); // 'Income', 'Spending', or null
+  const [period, setPeriod] = useState('monthly'); // 'daily' | 'weekly' | 'monthly'
   const [expandedBalances, setExpandedBalances] = useState({}); // e.g., { 'Bank': true }
   const [summaryData, setSummaryData] = useState({
     daily: { income: 0, expense: 0 },
@@ -158,223 +160,180 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
     Splitwise: 'receipt_long',
   };
 
+  const periods = [
+    ['daily', 'Today'],
+    ['weekly', 'This week'],
+    ['monthly', 'This month'],
+  ];
+  const { income, expense } = summaryData[period];
+  const myNetWorth = netWorth(accounts || []);
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: APP_TIME_ZONE,
+  });
+
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200 min-h-screen">
-      <header className="mb-6">
-        <h1 className="text-2xl font-medium truncate">Hello, {userName}</h1>
+    <div className="page active px-4 pb-4 text-on-surface min-h-screen">
+      <header className="pt-6 pb-4">
+        <p className="text-label-lg text-on-surface-variant">{today}</p>
+        <h1 className="text-headline-sm truncate">Hello, {userName}</h1>
       </header>
 
-      {/* Dashboard Summary Section */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm mb-6 space-y-2">
-        {/* Income Row */}
-        <div
-          onClick={() =>
-            setExpandedSummary(expandedSummary === 'Income' ? null : 'Income')
-          }
+      {/* Hero: your money, then income and spending for the chosen period */}
+      <section className="rounded-m3-xl bg-primary-container text-on-primary-container p-5 mb-6">
+        <p className="text-label-lg opacity-80">Net worth (your share)</p>
+        <p
+          className={`text-display-sm tabular-nums mt-1 ${myNetWorth < 0 ? 'text-error' : ''}`}
         >
-          <div className="summary-row flex items-center justify-between p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">
-            <div className="flex items-center">
-              <span className="material-symbols-outlined mr-3 text-green-600 dark:text-green-400">
-                arrow_downward
-              </span>
-              <span className="font-medium">Income</span>
-            </div>
-            <div className="font-medium text-green-600 dark:text-green-400">
-              {summaryData.monthly.income.toLocaleString('en-IN', {
-                style: 'currency',
-                currency: 'INR',
-              })}
-            </div>
-          </div>
-          {expandedSummary === 'Income' && (
-            <div className="balance-detail-row expanded pl-4 border-l-2 border-gray-200 dark:border-slate-700 ml-4">
-              <div
-                key="Today"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">Today</span>
-                <span className="font-normal">
-                  {summaryData.daily.income.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-              <div
-                key="This Week"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">
-                  This Week
-                </span>
-                <span className="font-normal">
-                  {summaryData.weekly.income.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-              <div
-                key="This Month"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">
-                  This Month
-                </span>
-                <span className="font-normal">
-                  {summaryData.monthly.income.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-        {/* Spending Row */}
-        <div
-          onClick={() =>
-            setExpandedSummary(
-              expandedSummary === 'Spending' ? null : 'Spending'
-            )
-          }
-        >
-          <div className="summary-row flex items-center justify-between p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">
-            <div className="flex items-center">
-              <span className="material-symbols-outlined mr-3 text-red-600 dark:text-red-400">
-                arrow_upward
-              </span>
-              <span className="font-medium">Spending</span>
-            </div>
-            <div className="font-medium text-red-600 dark:text-red-400">
-              {summaryData.monthly.expense.toLocaleString('en-IN', {
-                style: 'currency',
-                currency: 'INR',
-              })}
-            </div>
-          </div>
-          {expandedSummary === 'Spending' && (
-            <div className="balance-detail-row expanded pl-4 border-l-2 border-gray-200 dark:border-slate-700 ml-4">
-              <div
-                key="Today"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">Today</span>
-                <span className="font-normal">
-                  {summaryData.daily.expense.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-              <div
-                key="This Week"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">
-                  This Week
-                </span>
-                <span className="font-normal">
-                  {summaryData.weekly.expense.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-              <div
-                key="This Month"
-                className="flex justify-between items-center text-sm ml-8 py-1"
-              >
-                <span className="text-gray-600 dark:text-gray-400">
-                  This Month
-                </span>
-                <span className="font-normal">
-                  {summaryData.monthly.expense.toLocaleString('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                  })}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+          {formatINR(myNetWorth)}
+        </p>
 
-      {/* Current Balances Section */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm mb-6">
-        <h2 className="text-base font-medium mb-3 text-gray-700 dark:text-gray-300">
-          Current Balances
-        </h2>
-        <div className="space-y-2">
-          {Object.entries(accountBalances).map(([type, group]) => (
-            <div key={type}>
-              <div
-                className="balance-summary-row flex items-center justify-between p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer"
-                onClick={() =>
-                  setExpandedBalances((prev) => ({
-                    ...prev,
-                    [type]: !prev[type],
-                  }))
-                }
-              >
-                <div className="flex items-center">
-                  <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-                    {accountTypeIcons[type] || 'credit_score'}
-                  </span>
-                  <span className="font-medium">{type}</span>
-                </div>
-                <div
-                  className={`font-medium ${group.total < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-gray-200'}`}
+        <div
+          role="tablist"
+          aria-label="Summary period"
+          className="flex gap-2 mt-5 mb-3"
+        >
+          {periods.map(([key, label]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={period === key}
+              onClick={() => setPeriod(key)}
+              className={`h-8 px-3 rounded-m3-sm text-label-lg border transition-colors ${
+                period === key
+                  ? 'bg-on-primary-container text-primary-container border-transparent'
+                  : 'border-on-primary-container/40 hover:bg-on-primary-container/10'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            ['Income', income, 'south_west'],
+            ['Spending', expense, 'north_east'],
+          ].map(([label, value, icon]) => (
+            <div
+              key={label}
+              className="rounded-m3-lg bg-surface-container-lowest text-on-surface p-3"
+            >
+              <div className="flex items-center gap-1 text-label-md text-on-surface-variant">
+                <span
+                  className={`material-symbols-outlined text-[18px] ${
+                    label === 'Income'
+                      ? 'text-green-700 dark:text-green-400'
+                      : 'text-error'
+                  }`}
                 >
-                  {formatINR(group.total)}
-                  {group.hasJoint && (
-                    <span className="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">
-                      ({formatINR(group.myTotal)} yours)
-                    </span>
-                  )}
-                </div>
+                  {icon}
+                </span>
+                {label}
               </div>
-              {expandedBalances[type] && (
-                <div className="balance-detail-row expanded pl-4 border-l-2 border-gray-200 dark:border-slate-700 ml-4">
-                  {group.accounts.map((acc) => (
-                    <div
-                      key={acc.name}
-                      className="flex justify-between items-center text-sm ml-8 py-1"
-                    >
-                      <span className="text-gray-600 dark:text-gray-400">
-                        {acc.name}
-                      </span>
-                      <span className="font-normal">
-                        {formatINR(acc.balance)}
-                        {acc.isJoint && (
-                          <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
-                            ({formatINR(acc.myBalance)} yours)
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <p className="text-title-lg tabular-nums mt-1 truncate">
+                {formatINR(value)}
+              </p>
             </div>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Recent Transactions Section */}
-      <div>
-        <div className="flex justify-between items-center mb-3">
-          <h2 className="text-base font-medium text-gray-700 dark:text-gray-300">
-            Recent Transactions
-          </h2>
+      {/* Balances, grouped by account type */}
+      <section className="mb-6">
+        <h2 className="text-title-md mb-2 px-1">Balances</h2>
+        <div className="rounded-m3-lg bg-surface-container-low overflow-hidden divide-y divide-outline-variant/60">
+          {Object.entries(accountBalances).map(([type, group]) => {
+            const expanded = !!expandedBalances[type];
+            return (
+              <div key={type}>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  className="w-full flex items-center gap-4 px-4 py-3 text-left active:bg-surface-container"
+                  onClick={() =>
+                    setExpandedBalances((prev) => ({
+                      ...prev,
+                      [type]: !prev[type],
+                    }))
+                  }
+                >
+                  <span className="w-10 h-10 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[20px]">
+                      {accountTypeIcons[type] || 'credit_score'}
+                    </span>
+                  </span>
+                  <span className="flex-grow min-w-0">
+                    <span className="block text-body-lg">{type}</span>
+                    <span className="block text-body-sm text-on-surface-variant">
+                      {group.accounts.length}{' '}
+                      {group.accounts.length === 1 ? 'account' : 'accounts'}
+                    </span>
+                  </span>
+                  <span className="text-right shrink-0">
+                    <span
+                      className={`block text-title-md tabular-nums ${group.total < 0 ? 'text-error' : ''}`}
+                    >
+                      {formatINR(group.total)}
+                    </span>
+                    {group.hasJoint && (
+                      <span className="block text-label-sm text-on-surface-variant">
+                        {formatINR(group.myTotal)} yours
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={`material-symbols-outlined text-on-surface-variant transition-transform ${expanded ? 'rotate-180' : ''}`}
+                  >
+                    expand_more
+                  </span>
+                </button>
+                {expanded && (
+                  <div className="pb-2">
+                    {group.accounts.map((acc) => (
+                      <div
+                        key={acc.name}
+                        className="flex justify-between items-baseline gap-3 py-2 pl-[72px] pr-14"
+                      >
+                        <span className="text-body-md text-on-surface-variant truncate">
+                          {acc.name}
+                        </span>
+                        <span className="text-right shrink-0">
+                          <span
+                            className={`block text-body-md tabular-nums ${acc.balance < 0 ? 'text-error' : ''}`}
+                          >
+                            {formatINR(acc.balance)}
+                          </span>
+                          {acc.isJoint && (
+                            <span className="block text-label-sm text-on-surface-variant">
+                              {formatINR(acc.myBalance)} yours
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Recent transactions */}
+      <section>
+        <div className="flex justify-between items-center mb-2 px-1">
+          <h2 className="text-title-md">Recent transactions</h2>
           <button
             onClick={() => onNavigate('transactions')}
-            className="text-sm font-medium text-blue-600 dark:text-blue-400"
+            className="h-10 px-3 -mr-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
           >
-            See All
+            See all
           </button>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2">
           {recentTransactions.length > 0 ? (
             recentTransactions.map((tx) => (
               <TransactionCard
@@ -385,12 +344,15 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
               />
             ))
           ) : (
-            <p className="text-center text-gray-500 dark:text-gray-400 py-4">
-              No recent transactions.
-            </p>
+            <div className="rounded-m3-lg bg-surface-container-low py-8 text-center text-on-surface-variant">
+              <span className="material-symbols-outlined text-[32px]">
+                receipt_long
+              </span>
+              <p className="text-body-md mt-1">No transactions yet</p>
+            </div>
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

@@ -7,6 +7,7 @@ import {
   computeSplitwiseAmount,
   computeTransactionEffects,
   describeTransactionExtras,
+  netWorth,
   getAnalyticsIds,
   isJointAccount,
   myShareOfBalance,
@@ -706,5 +707,22 @@ describe('describeTransactionExtras', () => {
     expect(
       describeTransactionExtras({ type: 'Transfer', amount: 100, myShare: 0.5 })
     ).toEqual([]);
+  });
+});
+
+describe('netWorth', () => {
+  it('sums balances, counting joint accounts at your share', () => {
+    expect(
+      netWorth([
+        { name: 'HDFC', type: 'Bank', balance: 1000.1 },
+        { name: 'Card', type: 'Credit Card', balance: -300.05 },
+        { name: 'Joint', type: 'Bank', balance: 2000, myShare: 0.5 },
+        { name: 'Splitwise', type: 'Splitwise', balance: 250 },
+      ])
+    ).toBe(1950.05);
+  });
+
+  it('is zero with no accounts', () => {
+    expect(netWorth([])).toBe(0);
   });
 });
