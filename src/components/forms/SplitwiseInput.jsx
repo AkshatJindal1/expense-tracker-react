@@ -7,14 +7,18 @@ export const SplitwiseInput = ({
   onAmountChange,
 }) => {
   return (
-    <>
-      <div className="flex items-center justify-between p-2">
-        <span className="text-sm text-gray-800 dark:text-gray-200">
+    <div className="rounded-m3-md bg-surface-container-low px-4 py-3 space-y-3">
+      <div className="flex items-center gap-4">
+        <span className="material-symbols-outlined text-on-surface-variant">
+          group
+        </span>
+        <span className="text-body-lg text-on-surface flex-grow">
           Add to Splitwise
         </span>
         <label className="m3-switch">
           <input
             type="checkbox"
+            aria-label="Add to Splitwise"
             checked={isSplit}
             onChange={(e) => onToggle(e.target.checked)}
           />
@@ -22,17 +26,16 @@ export const SplitwiseInput = ({
         </label>
       </div>
       {isSplit && (
-        <div>
-          <input
-            type="number"
-            step="0.01"
-            value={splitAmount}
-            onChange={(e) => onAmountChange(e.target.value)}
-            className="w-full bg-gray-100 dark:bg-slate-700 p-3 rounded-lg placeholder-gray-500 dark:placeholder-gray-400 text-gray-800 dark:text-gray-200 border border-transparent focus:border-blue-500 focus:ring-0 outline-none"
-            placeholder="Amount for others (on Splitwise)"
-          />
-        </div>
+        <input
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          value={splitAmount}
+          onChange={(e) => onAmountChange(e.target.value)}
+          className="w-full bg-transparent px-4 py-3 rounded-m3-xs border border-outline text-body-lg text-on-surface placeholder:text-on-surface-variant outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+          placeholder="Amount for others (on Splitwise)"
+        />
       )}
-    </>
+    </div>
   );
 };

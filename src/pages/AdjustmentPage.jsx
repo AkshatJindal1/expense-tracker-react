@@ -91,6 +91,7 @@ export const AdjustmentPage = ({ onBack, onSave }) => {
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 id="adj-actual-balance"
                 value={actualBalance}
                 onChange={(e) => {

@@ -270,43 +270,64 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   };
 
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200">
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex items-center">
-          <button onClick={onBack} className="material-symbols-outlined mr-2">
-            arrow_back
-          </button>
-          <h1 className="text-2xl font-medium">
-            {isEditing ? 'Edit Transaction' : 'Add Transaction'}
-          </h1>
-        </div>
+    <div className="page active px-4 pb-4 text-on-surface">
+      {/* Material 3 small top app bar */}
+      <header className="flex items-center h-16 -mx-2 mb-2">
+        <button
+          onClick={onBack}
+          aria-label="Back"
+          className="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-on-surface/10"
+        >
+          <span className="material-symbols-outlined">arrow_back</span>
+        </button>
+        <h1 className="text-title-lg ml-1 flex-grow">
+          {isEditing ? 'Edit transaction' : 'Add transaction'}
+        </h1>
         {isEditing && (
           <button
             onClick={() => onDelete(initialData.id)}
-            className="text-red-600 dark:text-red-400 material-symbols-outlined"
+            aria-label="Delete transaction"
+            className="w-12 h-12 rounded-full flex items-center justify-center text-error hover:bg-error/10"
           >
-            delete
+            <span className="material-symbols-outlined">delete</span>
           </button>
         )}
+      </header>
+
+      {/* Material 3 segmented button */}
+      <div
+        role="radiogroup"
+        aria-label="Transaction type"
+        className="flex h-10 mb-4 rounded-full border border-outline overflow-hidden"
+      >
+        {['Expense', 'Income', 'Transfer'].map((type, index) => {
+          const selected = txType === type;
+          return (
+            <button
+              key={type}
+              role="radio"
+              aria-checked={selected}
+              onClick={() => handleTxTypeChange(type)}
+              className={`flex-1 flex items-center justify-center gap-2 text-label-lg transition-colors ${
+                index > 0 ? 'border-l border-outline' : ''
+              } ${
+                selected
+                  ? 'bg-secondary-container text-on-secondary-container'
+                  : 'text-on-surface hover:bg-on-surface/5'
+              }`}
+            >
+              {selected && (
+                <span className="material-symbols-outlined text-[18px]">
+                  check
+                </span>
+              )}
+              {type}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex justify-around border-b border-gray-200 dark:border-slate-700 mb-4">
-        {['Expense', 'Income', 'Transfer'].map((type) => (
-          <button
-            key={type}
-            onClick={() => handleTxTypeChange(type)}
-            className={`tx-type-tab flex-1 pb-2 font-normal transition-colors ${
-              txType === type
-                ? 'active text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400'
-                : 'text-gray-500 dark:text-gray-400'
-            }`}
-          >
-            {type}
-          </button>
-        ))}
-      </div>
-
-      <div className="space-y-4">
+      <div className="space-y-3">
         <AmountInput
           value={amount}
           onChange={(value) => {
@@ -316,9 +337,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
           error={errors.amount}
         />
         {errors.amount && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
-            {errors.amount}
-          </p>
+          <p className="text-error text-body-sm px-4 -mt-2">{errors.amount}</p>
         )}
 
         <FormRow
@@ -330,7 +349,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
           error={errors.category}
         />
         {errors.category && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
+          <p className="text-error text-body-sm px-4 -mt-2">
             {errors.category}
           </p>
         )}
@@ -348,7 +367,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
               error={errors.source}
             />
             {errors.source && (
-              <p className="text-red-600 dark:text-red-400 text-sm">
+              <p className="text-error text-body-sm px-4 -mt-2">
                 {errors.source}
               </p>
             )}
@@ -373,7 +392,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
               error={errors.destination}
             />
             {errors.destination && (
-              <p className="text-red-600 dark:text-red-400 text-sm">
+              <p className="text-error text-body-sm px-4 -mt-2">
                 {errors.destination}
               </p>
             )}
@@ -396,51 +415,38 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
         />
         <div className="grid grid-cols-2 gap-4">
           {errors.date && (
-            <p className="text-red-600 dark:text-red-400 text-sm">
-              {errors.date}
-            </p>
+            <p className="text-error text-body-sm px-4 -mt-2">{errors.date}</p>
           )}
           {errors.time && (
-            <p className="text-red-600 dark:text-red-400 text-sm">
-              {errors.time}
-            </p>
+            <p className="text-error text-body-sm px-4 -mt-2">{errors.time}</p>
           )}
         </div>
 
         <div>
-          <label className="text-sm font-normal text-gray-700 dark:text-gray-300 mb-1 px-1">
-            Notes
-          </label>
-          <div className="form-row p-0 bg-white dark:bg-slate-800 rounded-lg flex items-center">
-            <span className="material-symbols-outlined p-3 text-gray-500 dark:text-gray-400">
+          <label className="flex items-start gap-4 px-4 py-3 rounded-m3-md bg-surface-container-low focus-within:ring-2 focus-within:ring-primary">
+            <span className="material-symbols-outlined text-on-surface-variant mt-0.5">
               edit_note
             </span>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full bg-transparent p-3 outline-none placeholder-gray-500 dark:placeholder-gray-400"
-              placeholder="Add a note..."
+              aria-label="Notes"
+              rows={2}
+              className="w-full bg-transparent outline-none resize-none text-body-lg text-on-surface placeholder:text-on-surface-variant"
+              placeholder="Add a note"
             ></textarea>
-          </div>
+          </label>
         </div>
         {splitwisePreview !== 0 && (
-          <div className="bg-white dark:bg-slate-800 p-3 rounded-lg flex items-center text-sm">
-            <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-              receipt_long
-            </span>
+          <div className="rounded-m3-md bg-secondary-container text-on-secondary-container px-4 py-3 flex items-center gap-4 text-body-md">
+            <span className="material-symbols-outlined">receipt_long</span>
             <span className="flex-grow">
               Splitwise{' '}
               {splitwisePreview > 0
                 ? 'partner owes you'
                 : 'you owe your partner'}
             </span>
-            <span
-              className={
-                splitwisePreview > 0
-                  ? 'text-green-600 dark:text-green-400'
-                  : 'text-red-600 dark:text-red-400'
-              }
-            >
+            <span className="text-label-lg">
               {Math.abs(splitwisePreview).toLocaleString('en-IN', {
                 style: 'currency',
                 currency: 'INR',
@@ -461,7 +467,8 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
       <button
         onClick={handleSave}
         disabled={isSaving}
-        className="fab save-fab bg-blue-600 dark:bg-blue-500 text-white"
+        aria-label="Save transaction"
+        className="fab save-fab"
       >
         {isSaving ? (
           <ButtonSpinner />

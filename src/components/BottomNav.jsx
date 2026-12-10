@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 
+// Material 3 navigation bar with a floating action button above it.
 const NavButton = ({ icon, label, to }) => {
   const location = useLocation();
   const isActive = location.pathname === to;
@@ -8,14 +9,29 @@ const NavButton = ({ icon, label, to }) => {
   return (
     <NavLink
       to={to}
-      className={`nav-btn flex-1 py-3 text-center transition-colors ${
-        isActive
-          ? 'text-blue-600 dark:text-blue-400'
-          : 'text-gray-500 dark:text-gray-400'
-      }`}
+      aria-current={isActive ? 'page' : undefined}
+      className="flex-1 flex flex-col items-center gap-1 pt-3 pb-4"
     >
-      <span className="material-symbols-outlined">{icon}</span>
-      <span className="block text-xs">{label}</span>
+      <span
+        className={`flex items-center justify-center w-16 h-8 rounded-full transition-colors ${
+          isActive
+            ? 'bg-secondary-container text-on-secondary-container'
+            : 'text-on-surface-variant'
+        }`}
+      >
+        <span
+          className={`material-symbols-outlined ${isActive ? 'icon-filled' : ''}`}
+        >
+          {icon}
+        </span>
+      </span>
+      <span
+        className={`text-label-md ${
+          isActive ? 'text-on-surface' : 'text-on-surface-variant'
+        }`}
+      >
+        {label}
+      </span>
     </NavLink>
   );
 };
@@ -29,22 +45,19 @@ export const BottomNav = ({ onAddTransaction }) => {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 dark:bg-slate-800 dark:border-slate-700 flex justify-around max-w-lg mx-auto">
-      <NavButton {...navItems[0]} />
-      <NavButton {...navItems[1]} />
-
-      {/* Floating Action Button for adding a new transaction */}
-      <div className="w-16 h-16 flex justify-center items-center">
-        <button
-          onClick={onAddTransaction}
-          className="fab nav-fab -mt-8 bg-blue-600 dark:bg-blue-500 text-white rounded-2xl w-14 h-14 flex items-center justify-center shadow-lg"
-        >
-          <span className="material-symbols-outlined">add</span>
-        </button>
-      </div>
-
-      <NavButton {...navItems[2]} />
-      <NavButton {...navItems[3]} />
-    </nav>
+    <>
+      <button
+        onClick={onAddTransaction}
+        aria-label="Add transaction"
+        className="fixed right-4 bottom-24 z-30 w-14 h-14 rounded-m3-lg bg-primary-container text-on-primary-container shadow-m3-3 flex items-center justify-center active:scale-95 transition-transform"
+      >
+        <span className="material-symbols-outlined">add</span>
+      </button>
+      <nav className="fixed bottom-0 left-0 right-0 z-20 h-20 bg-surface-container flex max-w-lg mx-auto">
+        {navItems.map((item) => (
+          <NavButton key={item.to} {...item} />
+        ))}
+      </nav>
+    </>
   );
 };

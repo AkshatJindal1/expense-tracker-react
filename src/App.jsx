@@ -262,7 +262,8 @@ function App() {
   return (
     <AppDataContext.Provider value={appData}>
       <div>
-        <div className="pb-20">
+        {/* Room for the navigation bar and the FAB above it. */}
+        <div className={showBottomNav ? 'pb-40' : 'pb-24'}>
           <Routes>
             <Route
               path="/"

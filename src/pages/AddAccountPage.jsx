@@ -141,6 +141,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
             </label>
             <input
               type="number"
+              inputMode="decimal"
               value={initialBalance}
               onChange={(e) => setInitialBalance(e.target.value)}
               className="w-full bg-gray-100 dark:bg-slate-700 p-3 rounded-lg placeholder-gray-500 dark:placeholder-gray-400 text-gray-800 dark:text-gray-200 border border-transparent focus:border-blue-500 focus:ring-0 outline-none"

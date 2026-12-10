@@ -1,3 +1,5 @@
+@import './theme.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,7 +10,12 @@ html, body {
 
 body {
   font-family: "Roboto", sans-serif;
-  @apply bg-gray-50 dark:bg-slate-900;
+  @apply bg-surface text-on-surface;
+}
+
+/* Filled Material Symbols, e.g. for the active navigation item. */
+.icon-filled {
+  font-variation-settings: 'FILL' 1;
 }
 
 .page {
@@ -30,20 +37,17 @@ body {
     }
 }
 
-.nav-btn.active {
-    color: #0b57d0;
-}
-
 .fab {
-    background-color: #0b57d0;
-    color: white;
-    border-radius: 1rem;
+    /* Material 3 FAB: primary container, large shape. */
+    background-color: rgb(var(--md-primary-container));
+    color: rgb(var(--md-on-primary-container));
+    border-radius: 16px;
     width: 56px;
     height: 56px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
     transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
@@ -55,15 +59,7 @@ body {
 .page-fab {
     position: fixed;
     bottom: 24px;
-    right: 24px;
-    background-color: #1a73e8;
-}
-
-.nav-fab {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
+    right: 16px;
 }
 
 .balance-detail-row,
@@ -247,37 +243,42 @@ input[type="date"]:not(.has-value):before {
     height: 0;
 }
 
+/* Material 3 switch: outlined track when off, primary track when on. */
 .m3-slider {
     position: absolute;
     cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    transition: 0.4s;
-    border-radius: 34px;
-    @apply bg-gray-300 dark:bg-slate-700;
+    inset: 0;
+    transition: 0.2s;
+    border-radius: 9999px;
+    background-color: rgb(var(--md-surface-container-highest));
+    border: 2px solid rgb(var(--md-outline));
 }
-
 .m3-slider:before {
     position: absolute;
     content: "";
+    height: 16px;
+    width: 16px;
+    left: 6px;
+    top: 6px;
+    transition: 0.2s;
+    border-radius: 50%;
+    background-color: rgb(var(--md-outline));
+}
+input:checked+.m3-slider {
+    background-color: rgb(var(--md-primary));
+    border-color: rgb(var(--md-primary));
+}
+input:checked+.m3-slider:before {
     height: 24px;
     width: 24px;
-    left: 4px;
-    bottom: 4px;
-    transition: 0.4s;
-    border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    @apply bg-white;
-}
-
-input:checked+.m3-slider {
-    @apply bg-blue-600 dark:bg-blue-500;
-}
-
-input:checked+.m3-slider:before {
+    left: 2px;
+    top: 2px;
     transform: translateX(20px);
+    background-color: rgb(var(--md-on-primary));
+}
+input:focus-visible+.m3-slider {
+    outline: 2px solid rgb(var(--md-primary));
+    outline-offset: 2px;
 }
 
 .filter-chip {

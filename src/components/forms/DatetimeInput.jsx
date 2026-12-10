@@ -1,5 +1,27 @@
 import React from 'react';
 
+const Field = ({ icon, type, value, onChange, error, label }) => (
+  <label
+    className={`min-w-0 flex items-center gap-3 px-4 min-h-14 rounded-m3-md bg-surface-container-low cursor-pointer ${
+      error
+        ? 'ring-2 ring-error'
+        : 'focus-within:ring-2 focus-within:ring-primary'
+    }`}
+  >
+    <span className="material-symbols-outlined text-on-surface-variant">
+      {icon}
+    </span>
+    <input
+      type={type}
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      // Native picker icons follow the app theme, not the OS one.
+      className="w-full min-w-0 bg-transparent outline-none text-body-lg text-on-surface [color-scheme:light] dark:[color-scheme:dark]"
+    />
+  </label>
+);
+
 export const DateTimeInputs = ({
   date,
   time,
@@ -8,38 +30,22 @@ export const DateTimeInputs = ({
   dateError,
   timeError,
 }) => (
-  <div className="grid grid-cols-2 gap-4">
-    <div
-      className={`date-time-input bg-white dark:bg-slate-800 border-2 ${
-        dateError ? 'border-red-600 dark:border-red-400' : 'border-transparent'
-      }`}
-    >
-      <span className="material-symbols-outlined mr-2 text-gray-500 dark:text-gray-400">
-        calendar_month
-      </span>
-      <input
-        type="date"
-        value={date}
-        onChange={(e) => onDateChange(e.target.value)}
-        className="bg-transparent outline-none w-full text-gray-800 dark:text-gray-200"
-        style={{ colorScheme: 'dark' }} // Ensures date picker controls are visible in dark mode
-      />
-    </div>
-    <div
-      className={`date-time-input bg-white dark:bg-slate-800 border-2 ${
-        timeError ? 'border-red-600 dark:border-red-400' : 'border-transparent'
-      }`}
-    >
-      <span className="material-symbols-outlined mr-2 text-gray-500 dark:text-gray-400">
-        schedule
-      </span>
-      <input
-        type="time"
-        value={time}
-        onChange={(e) => onTimeChange(e.target.value)}
-        className="bg-transparent outline-none w-full text-gray-800 dark:text-gray-200"
-        style={{ colorScheme: 'dark' }} // Ensures time picker controls are visible in dark mode
-      />
-    </div>
+  <div className="grid grid-cols-2 gap-3">
+    <Field
+      icon="calendar_month"
+      type="date"
+      label="Date"
+      value={date}
+      onChange={onDateChange}
+      error={dateError}
+    />
+    <Field
+      icon="schedule"
+      type="time"
+      label="Time"
+      value={time}
+      onChange={onTimeChange}
+      error={timeError}
+    />
   </div>
 );
