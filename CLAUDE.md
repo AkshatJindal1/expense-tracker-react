@@ -74,6 +74,7 @@ Account balances and analytics are **denormalized aggregates** maintained with `
 
 ### Other
 
+- Styling: Material 3. `scripts/generate-theme.mjs` (`npm run theme`) generates `src/theme.css`, the light/dark colour roles from one seed colour, as CSS variables; `tailwind.config.js` maps them to Tailwind colours (`bg-surface-container-low`, `text-on-surface-variant`, `bg-primary`, ...) and adds the M3 type (`text-title-md`, ...) and shape (`rounded-m3-lg`, ...) scales. Use these instead of raw Tailwind colours. Shared building blocks (top app bars, list rows, text fields, FAB, empty state) are in `src/components/m3.jsx`.
 - Theme: `ThemeProvider` (`src/context/ThemeContext.jsx`) stores `'light' | 'dark' | 'system'` in `localStorage` and toggles the `dark` class on `<html>`; the context and `useTheme` hook live in `src/context/theme.js` so `.jsx` files export only components (ESLint `react-refresh/only-export-components`).
 - PWA via `vite-plugin-pwa` (`registerType: 'autoUpdate'`); `src/swRegistration.js` prompts the user to reload when a new version is available.
 - Formatting: Prettier config in `.prettierrc.json`; ESLint allows unused vars matching `^[A-Z_]`.

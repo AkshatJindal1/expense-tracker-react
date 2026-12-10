@@ -1,4 +1,11 @@
 import React, { useState } from 'react';
+import { FormRow } from '../components/forms/FormRow';
+import {
+  IconButton,
+  PageFab,
+  TextField,
+  TopAppBar,
+} from '../components/m3.jsx';
 import { useLocation } from 'react-router-dom';
 import { useAppData } from '../context/appData.js';
 
@@ -41,120 +48,87 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
   };
 
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200">
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex items-center">
-          <button onClick={onBack} className="material-symbols-outlined mr-2">
-            arrow_back
-          </button>
-          <h1 className="text-2xl font-medium">
-            {isEditing ? 'Edit Account' : 'Add Account'}
-          </h1>
-        </div>
+    <div className="page active px-4 pb-24 text-on-surface">
+      <TopAppBar
+        title={isEditing ? 'Edit account' : 'Add account'}
+        onBack={onBack}
+      >
         {isEditing && (
-          <button
+          <IconButton
+            icon="delete"
+            label="Delete account"
             onClick={() => onDelete(initialData.id)}
-            className="text-red-600 dark:text-red-400 material-symbols-outlined"
-          >
-            delete
-          </button>
+            className="text-error"
+          />
         )}
-      </div>
-      <div className="space-y-4">
-        <input
+      </TopAppBar>
+      <div className="space-y-3">
+        <TextField
+          icon="badge"
+          label="Name"
           type="text"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
             if (errors.name) setErrors({ ...errors, name: '' });
           }}
-          placeholder="Account Name"
-          className={`w-full bg-gray-100 dark:bg-slate-700 p-3 rounded-lg placeholder-gray-500 dark:placeholder-gray-400 text-gray-800 dark:text-gray-200 border ${
-            errors.name
-              ? 'border-red-600 dark:border-red-400'
-              : 'border-transparent'
-          } focus:border-blue-500 focus:ring-0 outline-none`}
+          placeholder="e.g. HDFC Savings"
+          error={errors.name}
         />
-        {errors.name && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
-            {errors.name}
-          </p>
-        )}
-        <div
+        <FormRow
+          icon="category"
+          label="Type"
+          value={type}
+          placeholder="Select type"
           onClick={() => {
             openSelectionSheet(
-              'Select Type',
+              'Account type',
               ['Bank', 'Credit Card', 'Wallet', 'Splitwise'],
               type,
               setType
             );
             if (errors.type) setErrors({ ...errors, type: '' });
           }}
-          className={`form-row cursor-pointer bg-white dark:bg-slate-800 p-3 rounded-lg flex justify-between items-center ${
-            errors.type ? 'border border-red-600 dark:border-red-400' : ''
-          }`}
-        >
-          <div className="flex items-center">
-            <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-              category
-            </span>
-            <span className="form-label text-gray-800 dark:text-gray-200">
-              Type
-            </span>
-          </div>
-          <span className="form-value text-gray-600 dark:text-gray-300">
-            {type || 'Select Type'}
-          </span>
-        </div>
+          error={errors.type}
+        />
         {errors.type && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
-            {errors.type}
-          </p>
+          <p className="text-error text-body-sm px-4 -mt-2">{errors.type}</p>
         )}
         {!isEditing && (
-          <label className="cursor-pointer bg-white dark:bg-slate-800 p-3 rounded-lg flex items-center justify-between">
-            <div className="flex items-center">
-              <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-                group
+          <div className="flex items-center gap-4 px-4 py-3 rounded-m3-md bg-surface-container-low">
+            <span className="material-symbols-outlined text-on-surface-variant">
+              group
+            </span>
+            <span className="flex-grow">
+              <span className="block text-body-lg">Joint account</span>
+              <span className="block text-body-sm text-on-surface-variant">
+                Shared 50/50 with your partner. Enter the real balance.
               </span>
-              <div className="flex flex-col">
-                <span className="text-gray-800 dark:text-gray-200">
-                  Joint Account
-                </span>
-                <span className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                  Shared 50/50 with your partner. Enter the real balance.
-                </span>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={isJoint}
-              onChange={(e) => setIsJoint(e.target.checked)}
-              className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-700"
-            />
-          </label>
+            </span>
+            <label className="m3-switch shrink-0">
+              <input
+                type="checkbox"
+                aria-label="Joint account"
+                checked={isJoint}
+                onChange={(e) => setIsJoint(e.target.checked)}
+              />
+              <span className="m3-slider"></span>
+            </label>
+          </div>
         )}
         {!isEditing && (
-          <div>
-            <label className="text-sm font-normal text-gray-700 dark:text-gray-300 mb-1 px-1">
-              Inital Balance
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={initialBalance}
-              onChange={(e) => setInitialBalance(e.target.value)}
-              className="w-full bg-gray-100 dark:bg-slate-700 p-3 rounded-lg placeholder-gray-500 dark:placeholder-gray-400 text-gray-800 dark:text-gray-200 border border-transparent focus:border-blue-500 focus:ring-0 outline-none"
-            />
-          </div>
+          <TextField
+            icon="currency_rupee"
+            label="Opening balance"
+            type="number"
+            inputMode="decimal"
+            value={initialBalance}
+            onChange={(e) => setInitialBalance(e.target.value)}
+            placeholder="0"
+          />
         )}
       </div>
-      <button
-        onClick={handleSave}
-        className="fab save-fab bg-blue-600 dark:bg-blue-500 text-white"
-      >
-        <span className="material-symbols-outlined">save</span>
-      </button>
+      <PageFab icon="save" label="Save account" onClick={handleSave} />
     </div>
   );
 };

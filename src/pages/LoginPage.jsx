@@ -23,23 +23,22 @@ const GoogleIcon = () => (
 );
 
 export const LoginPage = ({ onSignIn }) => (
-  <div className="flex flex-col items-center justify-center h-screen bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-slate-900 dark:to-slate-800 p-4">
-    <div className="text-center mb-10">
-      <h1 className="text-4xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">
-        Expense Tracker
-      </h1>
-    </div>
-    <div className="bg-white/70 dark:bg-slate-800/50 backdrop-blur-xl p-8 rounded-2xl shadow-sm text-center w-full max-w-sm">
-      <p className="mb-6 text-slate-600 dark:text-slate-400">
-        Please sign in to manage your expenses.
-      </p>
-      <button
-        onClick={onSignIn}
-        className="flex items-center justify-center gap-3 w-full px-6 py-3 bg-white border border-gray-300 dark:border-slate-600 dark:bg-slate-700 rounded-xl shadow-sm text-slate-700 dark:text-slate-200 font-semibold hover:bg-gray-50 dark:hover:bg-slate-600 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transform hover:scale-105"
-      >
-        <GoogleIcon />
-        Sign in with Google
-      </button>
-    </div>
+  <div className="flex flex-col items-center justify-center min-h-screen bg-surface text-on-surface p-6">
+    <span className="w-20 h-20 rounded-m3-xl bg-primary-container text-on-primary-container flex items-center justify-center mb-6">
+      <span className="material-symbols-outlined text-[40px]">
+        account_balance_wallet
+      </span>
+    </span>
+    <h1 className="text-headline-md text-center">Expense Tracker</h1>
+    <p className="text-body-lg text-on-surface-variant text-center mt-2 mb-10 max-w-xs">
+      Track spending, balances and shared accounts in one place.
+    </p>
+    <button
+      onClick={onSignIn}
+      className="flex items-center justify-center gap-3 w-full max-w-xs h-12 rounded-full border border-outline bg-surface-container-lowest text-label-lg text-on-surface hover:bg-on-surface/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <GoogleIcon />
+      Sign in with Google
+    </button>
   </div>
 );

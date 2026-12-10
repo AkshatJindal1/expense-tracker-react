@@ -1,47 +1,89 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { TopAppBar } from '../components/m3.jsx';
+import { useAppData } from '../context/appData.js';
+
+const Row = ({ icon, label, supporting, onClick, danger }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`w-full flex items-center gap-4 px-4 py-3 min-h-14 text-left active:bg-surface-container ${
+      danger ? 'text-error' : 'text-on-surface'
+    }`}
+  >
+    <span
+      className={`material-symbols-outlined ${danger ? '' : 'text-on-surface-variant'}`}
+    >
+      {icon}
+    </span>
+    <span className="flex-grow">
+      <span className="block text-body-lg">{label}</span>
+      {supporting && (
+        <span className="block text-body-sm text-on-surface-variant">
+          {supporting}
+        </span>
+      )}
+    </span>
+    {!danger && (
+      <span className="material-symbols-outlined text-on-surface-variant">
+        chevron_right
+      </span>
+    )}
+  </button>
+);
 
 export const MorePage = ({ onSignOut }) => {
   const navigate = useNavigate();
+  const { user } = useAppData();
+  const name = user?.displayName || user?.email?.split('@')[0] || '';
 
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200 min-h-screen">
-      <h1 className="text-2xl font-medium mb-4">More Options</h1>
-      <div className="space-y-3">
-        <button
-          onClick={() => navigate('/accounts')}
-          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm flex items-center"
-        >
-          <span className="material-symbols-outlined mr-3">
-            account_balance_wallet
+    <div className="page active px-4 pb-4 text-on-surface min-h-screen">
+      <TopAppBar title="More" />
+
+      {user && (
+        <div className="flex items-center gap-4 px-1 mb-4">
+          <span className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center text-title-lg">
+            {name.charAt(0).toUpperCase()}
           </span>
-          Manage Accounts
-        </button>
-        <button
+          <span className="min-w-0">
+            <span className="block text-title-md truncate">{name}</span>
+            <span className="block text-body-sm text-on-surface-variant truncate">
+              {user.email}
+            </span>
+          </span>
+        </div>
+      )}
+
+      <div className="rounded-m3-lg bg-surface-container-low overflow-hidden divide-y divide-outline-variant/60">
+        <Row
+          icon="account_balance_wallet"
+          label="Accounts"
+          supporting="Add, rename or remove accounts"
+          onClick={() => navigate('/accounts')}
+        />
+        <Row
+          icon="category"
+          label="Categories"
+          supporting="Expense, income and transfer categories"
           onClick={() => navigate('/categories')}
-          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm flex items-center"
-        >
-          <span className="material-symbols-outlined mr-3">category</span>
-          Manage Categories
-        </button>
-        <button
+        />
+        <Row
+          icon="tune"
+          label="Adjust balances"
+          supporting="Match an account to its real balance"
           onClick={() => navigate('/adjustment')}
-          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm flex items-center"
-        >
-          <span className="material-symbols-outlined mr-3">tune</span>
-          Adjust Balances
-        </button>
+        />
+      </div>
 
-        <ThemeToggle />
+      <h2 className="text-label-lg text-on-surface-variant mt-6 mb-2 px-1">
+        Appearance
+      </h2>
+      <ThemeToggle />
 
-        <button
-          onClick={onSignOut}
-          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm flex items-center text-red-600 dark:text-red-400"
-        >
-          <span className="material-symbols-outlined mr-3">logout</span>
-          Sign Out
-        </button>
+      <div className="mt-6 rounded-m3-lg bg-surface-container-low overflow-hidden">
+        <Row icon="logout" label="Sign out" onClick={onSignOut} danger />
       </div>
     </div>
   );

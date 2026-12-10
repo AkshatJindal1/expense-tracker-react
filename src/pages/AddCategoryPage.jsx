@@ -1,4 +1,11 @@
 import React, { useState } from 'react';
+import { FormRow } from '../components/forms/FormRow';
+import {
+  IconButton,
+  PageFab,
+  TextField,
+  TopAppBar,
+} from '../components/m3.jsx';
 import { useLocation } from 'react-router-dom';
 import { useAppData } from '../context/appData.js';
 
@@ -32,49 +39,41 @@ export const AddCategoryPage = ({ onSave, onBack, onDelete }) => {
   };
 
   return (
-    <div className="page p-4 active text-gray-800 dark:text-gray-200">
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex items-center">
-          <button onClick={onBack} className="material-symbols-outlined mr-2">
-            arrow_back
-          </button>
-          <h1 className="text-2xl font-medium">
-            {isEditing ? 'Edit Category' : 'Add Category'}
-          </h1>
-        </div>
+    <div className="page active px-4 pb-24 text-on-surface">
+      <TopAppBar
+        title={isEditing ? 'Edit category' : 'Add category'}
+        onBack={onBack}
+      >
         {isEditing && (
-          <button
+          <IconButton
+            icon="delete"
+            label="Delete category"
             onClick={() => onDelete(initialData.id)}
-            className="text-red-600 dark:text-red-400 material-symbols-outlined"
-          >
-            delete
-          </button>
+            className="text-error"
+          />
         )}
-      </div>
-      <div className="space-y-4">
-        <input
+      </TopAppBar>
+      <div className="space-y-3">
+        <TextField
+          icon="label"
+          label="Name"
           type="text"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
             if (errors.name) setErrors({ ...errors, name: '' });
           }}
-          placeholder="Category Name"
-          className={`w-full bg-gray-100 dark:bg-slate-700 p-3 rounded-lg placeholder-gray-500 dark:placeholder-gray-400 text-gray-800 dark:text-gray-200 border ${
-            errors.name
-              ? 'border-red-600 dark:border-red-400'
-              : 'border-transparent'
-          } focus:border-blue-500 focus:ring-0 outline-none`}
+          placeholder="e.g. Groceries"
+          error={errors.name}
         />
-        {errors.name && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
-            {errors.name}
-          </p>
-        )}
-        <div
+        <FormRow
+          icon="swap_vert"
+          label="Used for"
+          value={transactionType}
+          placeholder="Select type"
           onClick={() => {
             openSelectionSheet(
-              'Select Transaction Type',
+              'Transaction type',
               ['Expense', 'Income', 'Transfer'],
               transactionType,
               setTransactionType
@@ -82,36 +81,15 @@ export const AddCategoryPage = ({ onSave, onBack, onDelete }) => {
             if (errors.transactionType)
               setErrors({ ...errors, transactionType: '' });
           }}
-          className={`form-row cursor-pointer bg-white dark:bg-slate-800 p-3 rounder-lg flex justify-between items-center ${
-            errors.transactionType
-              ? 'border border-red-600 dark:border-red-400'
-              : ''
-          }`}
-        >
-          <div className="flex items-center">
-            <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
-              category
-            </span>
-            <span className="form-label text-gray-800 dark:text-gray-200">
-              Transaction Type
-            </span>
-          </div>
-          <span className="form-value text-gray-600 dark:text-gray-300">
-            {transactionType || 'Select Type'}
-          </span>
-        </div>
+          error={errors.transactionType}
+        />
         {errors.transactionType && (
-          <p className="text-red-600 dark:text-red-400 text-sm">
+          <p className="text-error text-body-sm px-4 -mt-2">
             {errors.transactionType}
           </p>
         )}
       </div>
-      <button
-        onClick={handleSave}
-        className="fab save-fab bg-blue-600 dark:bg-blue-500 text-white"
-      >
-        <span className="material-symbols-outlined">save</span>
-      </button>
+      <PageFab icon="save" label="Save category" onClick={handleSave} />
     </div>
   );
 };

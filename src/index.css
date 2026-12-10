@@ -4,6 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Most styling is Tailwind with the Material 3 colour roles from theme.css
+   (see tailwind.config.js). What remains here is what utilities can't
+   express neatly. */
+
 html, body {
   overscroll-behavior-x: none;
 }
@@ -19,363 +23,170 @@ body {
 }
 
 .page {
-    display: none;
+  display: none;
 }
 
 .page.active {
-    display: block;
-    animation: fadeIn 0.3s ease-in-out;
+  display: block;
+  animation: fadeIn 0.3s ease-in-out;
 }
 
 @keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
-
-    to {
-        opacity: 1;
-    }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
+/* Material 3 FAB: primary container, large shape. */
 .fab {
-    /* Material 3 FAB: primary container, large shape. */
-    background-color: rgb(var(--md-primary-container));
-    color: rgb(var(--md-on-primary-container));
-    border-radius: 16px;
-    width: 56px;
-    height: 56px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
-    transition: transform 0.2s ease, opacity 0.2s ease;
+  background-color: rgb(var(--md-primary-container));
+  color: rgb(var(--md-on-primary-container));
+  border-radius: 16px;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+  transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
 .fab:active {
-    transform: scale(0.95);
+  transform: scale(0.95);
 }
 
-.save-fab,
-.page-fab {
-    position: fixed;
-    bottom: 24px;
-    right: 16px;
+/* FAB on pages without the navigation bar. */
+.save-fab {
+  position: fixed;
+  bottom: 24px;
+  right: 16px;
 }
 
-.balance-detail-row,
-.summary-detail-row {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.3s ease-out;
-}
-
-.balance-detail-row.expanded,
-.summary-detail-row.expanded {
-    max-height: 500px;
-}
-
+/* Scrim behind bottom sheets and dialogs. */
 .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgb(var(--md-scrim) / 0.32);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.3s, visibility 0.3s;
-}
-
-/* Set specific z-index for modals */
-#filter-modal {
-    z-index: 50;
-}
-
-#selection-modal {
-    z-index: 60;
-}
-
-#confirmation-modal {
-    z-index: 70;
-}
-
-#error-snackbar {
-    z-index: 100;
+  position: fixed;
+  inset: 0;
+  background-color: rgb(var(--md-scrim) / 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0.3s;
 }
 
 .modal-overlay.visible {
-    opacity: 1;
-    visibility: visible;
+  opacity: 1;
+  visibility: visible;
 }
 
-.bottom-sheet {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    /* Material 3 bottom sheet */
-    background-color: rgb(var(--md-surface-container-low));
-    color: rgb(var(--md-on-surface));
-    border-radius: 28px 28px 0 0;
-    padding: 0 1rem 1.5rem;
-    max-width: 32rem;
-    margin: 0 auto;
-    transform: translateY(100%);
-    transition: transform 0.3s ease-out;
-    max-height: 85vh;
-    overflow-y: auto;
-}
-
-.modal-overlay.visible .bottom-sheet {
-    transform: translateY(0);
-}
-
-.selection-input,
-.filter-input,
-.date-time-input {
-    background-color: #f8f9fa;
-    border-radius: 0.5rem;
-    padding: 0.75rem;
-    cursor: pointer;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-input[type="date"]:not(.has-value):before {
-    content: attr(placeholder);
-    color: #5f6368;
-}
-
-.form-row {
-    display: flex;
-    align-items: center;
-    background-color: #f8f9fa;
-    border-radius: 0.5rem;
-    padding: 0.75rem;
-}
-
-.form-row .material-symbols-outlined {
-    color: #5f6368;
-    margin-right: 1rem;
-}
-
-.form-row .form-label {
-    font-weight: 400;
-    color: #3c4043;
-}
-
-.form-row .form-value {
-    margin-left: auto;
-    color: #5f6368;
-    font-weight: 400;
-}
-
-.floating-label-container {
-    position: relative;
-    background-color: #f8f9fa;
-    border-radius: 0.5rem;
-    padding-top: 1.25rem;
-    padding-bottom: 0.5rem;
-    padding-left: 3.25rem;
-}
-
-.floating-label {
-    position: absolute;
-    left: 3.25rem;
-    top: 0.9rem;
-    color: #5f6368;
-    transition: all 0.2s ease;
-    pointer-events: none;
-}
-
-.floating-input {
-    background: transparent;
-    border: none;
-    outline: none;
-    width: 100%;
-    font-size: 1.125rem;
-}
-
-.floating-input:focus+.floating-label,
-.floating-input:not(:placeholder-shown)+.floating-label {
-    top: 0.25rem;
-    font-size: 0.75rem;
-    color: #0b57d0;
-}
-
-.icon-prefix {
-    position: absolute;
-    left: 0.75rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #5f6368;
-}
-
-.summary-tab,
-.tx-type-tab {
-    border-bottom: 2px solid transparent;
-}
-
-.summary-tab.active,
-.tx-type-tab.active {
-    border-color: #0b57d0;
-    color: #0b57d0;
-}
-
-.transaction-card,
-.account-card,
-.category-card {
-    cursor: pointer;
-    border: 1px solid transparent;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.m3-switch {
-    position: relative;
-    display: inline-block;
-    width: 52px;
-    height: 32px;
-}
-
-.m3-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-/* Material 3 switch: outlined track when off, primary track when on. */
-.m3-slider {
-    position: absolute;
-    cursor: pointer;
-    inset: 0;
-    transition: 0.2s;
-    border-radius: 9999px;
-    background-color: rgb(var(--md-surface-container-highest));
-    border: 2px solid rgb(var(--md-outline));
-}
-.m3-slider:before {
-    position: absolute;
-    content: "";
-    height: 16px;
-    width: 16px;
-    left: 6px;
-    top: 6px;
-    transition: 0.2s;
-    border-radius: 50%;
-    background-color: rgb(var(--md-outline));
-}
-input:checked+.m3-slider {
-    background-color: rgb(var(--md-primary));
-    border-color: rgb(var(--md-primary));
-}
-input:checked+.m3-slider:before {
-    height: 24px;
-    width: 24px;
-    left: 2px;
-    top: 2px;
-    transform: translateX(20px);
-    background-color: rgb(var(--md-on-primary));
-}
-input:focus-visible+.m3-slider {
-    outline: 2px solid rgb(var(--md-primary));
-    outline-offset: 2px;
-}
-
-.filter-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 16px;
-    height: 32px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 500;
-    border: 1px solid #747775;
-    color: #444746;
-    background-color: #fff;
-    cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.filter-chip.selected {
-    background-color: rgb(var(--md-secondary-container));
-    border-color: transparent;
-    color: rgb(var(--md-on-secondary-container));
-}
-
-.filter-chip .material-symbols-outlined {
-    font-size: 18px;
-    margin-right: 8px;
-}
-
-/* New styles for the error snackbar */
 #error-snackbar {
   z-index: 100;
 }
 
-/* Styles for multi-select */
-.selecting .transaction-card,
-.selecting .account-card,
-.selecting .category-card {
-    cursor: pointer;
+/* Material 3 bottom sheet. */
+.bottom-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: rgb(var(--md-surface-container-low));
+  color: rgb(var(--md-on-surface));
+  border-radius: 28px 28px 0 0;
+  padding: 0 1rem 1.5rem;
+  max-width: 32rem;
+  margin: 0 auto;
+  transform: translateY(100%);
+  transition: transform 0.3s ease-out;
+  max-height: 85vh;
+  overflow-y: auto;
 }
 
-.transaction-card.selected,
-.account-card.selected,
-.category-card.selected {
-    background-color: #e3f2fd;
-    border-color: #0b57d0;
+.modal-overlay.visible .bottom-sheet {
+  transform: translateY(0);
 }
 
-.selection-indicator {
-    display: none;
-    margin-right: 12px;
-    color: #0b57d0;
-    font-size: 24px;
+.transaction-card {
+  cursor: pointer;
 }
 
-.selecting .selection-indicator {
-    display: block;
+/* Material 3 switch: outlined track when off, primary track when on. */
+.m3-switch {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 32px;
 }
 
-/* New styles for sticky headers */
-.sticky-top-container {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background-color: rgb(var(--md-surface));
-    /* Match body background */
-    padding-bottom: 1rem;
+.m3-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
 }
 
-/* Spinner styles start */
+.m3-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  transition: 0.2s;
+  border-radius: 9999px;
+  background-color: rgb(var(--md-surface-container-highest));
+  border: 2px solid rgb(var(--md-outline));
+}
+
+.m3-slider:before {
+  position: absolute;
+  content: "";
+  height: 16px;
+  width: 16px;
+  left: 6px;
+  top: 6px;
+  transition: 0.2s;
+  border-radius: 50%;
+  background-color: rgb(var(--md-outline));
+}
+
+input:checked + .m3-slider {
+  background-color: rgb(var(--md-primary));
+  border-color: rgb(var(--md-primary));
+}
+
+input:checked + .m3-slider:before {
+  height: 24px;
+  width: 24px;
+  left: 2px;
+  top: 2px;
+  transform: translateX(20px);
+  background-color: rgb(var(--md-on-primary));
+}
+
+input:focus-visible + .m3-slider {
+  outline: 2px solid rgb(var(--md-primary));
+  outline-offset: 2px;
+}
+
+/* Spinners */
 .spinner-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    @apply bg-surface;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  @apply bg-surface;
 }
 
 .m3-spinner {
-    width: 48px;
-    height: 48px;
-    animation: rotate 2s linear infinite;
+  width: 48px;
+  height: 48px;
+  animation: rotate 2s linear infinite;
 }
 
 .m3-spinner .path {
-    /* Default (light mode) color */
-    stroke: rgb(var(--md-primary));
-    animation: dash 1.5s ease-in-out infinite;
-    
+  stroke: rgb(var(--md-primary));
+  animation: dash 1.5s ease-in-out infinite;
 }
 
 .button-spinner {
@@ -384,8 +195,9 @@ input:focus-visible+.m3-slider {
   animation: rotate 2s linear infinite;
 }
 
+/* Takes the colour of the button it sits in. */
 .button-spinner .path {
-  stroke: #fff; /* White color for the spinner */
+  stroke: currentColor;
   animation: dash 1.5s ease-in-out infinite;
 }
 
@@ -410,12 +222,11 @@ input:focus-visible+.m3-slider {
   }
 }
 
-/* Spinner styles ends */
-
 /* Horizontal chip rows scroll without a visible scrollbar. */
 .no-scrollbar {
-    scrollbar-width: none;
+  scrollbar-width: none;
 }
+
 .no-scrollbar::-webkit-scrollbar {
-    display: none;
+  display: none;
 }

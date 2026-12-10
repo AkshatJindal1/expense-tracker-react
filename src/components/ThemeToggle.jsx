@@ -7,32 +7,39 @@ const themeOptions = [
   { value: 'system', label: 'System', icon: 'brightness_auto' },
 ];
 
+// Material 3 segmented button for the app theme.
 export const ThemeToggle = () => {
   const { theme, setTheme } = useTheme();
 
   return (
-    <div>
-      <label className="text-sm font-medium text-gray-600 dark:text-gray-400 mb-2 px-1">
-        Appearance
-      </label>
-      <div className="grid grid-cols-3 gap-2 bg-gray-100 dark:bg-slate-800 p-1 rounded-lg">
-        {themeOptions.map((option) => (
+    <div
+      role="radiogroup"
+      aria-label="Appearance"
+      className="flex h-10 rounded-full border border-outline overflow-hidden"
+    >
+      {themeOptions.map((option, index) => {
+        const selected = theme === option.value;
+        return (
           <button
             key={option.value}
+            role="radio"
+            aria-checked={selected}
             onClick={() => setTheme(option.value)}
-            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-colors ${
-              theme === option.value
-                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                : 'text-gray-500 dark:text-gray-400 hover:bg-white/50 dark:hover:bg-slate-700/50'
+            className={`flex-1 flex items-center justify-center gap-2 text-label-lg transition-colors ${
+              index > 0 ? 'border-l border-outline' : ''
+            } ${
+              selected
+                ? 'bg-secondary-container text-on-secondary-container'
+                : 'text-on-surface hover:bg-on-surface/5'
             }`}
           >
-            <span className="material-symbols-outlined !text-base">
-              {option.icon}
+            <span className="material-symbols-outlined text-[18px]">
+              {selected ? 'check' : option.icon}
             </span>
             {option.label}
           </button>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 };
