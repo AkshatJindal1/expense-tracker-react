@@ -2,18 +2,15 @@
 // Start it with `npm run test:functional`, which wraps these tests in
 // `firebase emulators:exec`.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { deleteApp, initializeApp } from 'firebase/app';
 import {
   addDoc,
   collection,
-  connectFirestoreEmulator,
   doc,
   getDoc,
   getDocs,
-  getFirestore,
-  terminate,
   updateDoc,
 } from 'firebase/firestore';
+import { OWNER, createTestEnv } from './emulator.js';
 import {
   deleteTransactions,
   saveTransaction,
@@ -23,30 +20,24 @@ import {
   buildAdjustmentTransaction,
 } from '../../src/lib/transactions.js';
 
-const PROJECT_ID = 'demo-expense-tracker';
-const [host, port] = (
-  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080'
-).split(':');
-
-let app;
+let testEnv;
 let db;
-let uid;
+const uid = OWNER;
 let ids; // account name -> id
 
-beforeAll(() => {
-  app = initializeApp({ projectId: PROJECT_ID }, 'functional-tests');
-  db = getFirestore(app);
-  connectFirestoreEmulator(db, host, Number(port));
+beforeAll(async () => {
+  testEnv = await createTestEnv();
+  // Signed in as an allowed user, so firestore.rules are exercised too.
+  db = testEnv.authenticatedContext(uid).firestore();
 });
 
 afterAll(async () => {
-  await terminate(db);
-  await deleteApp(app);
+  await testEnv.cleanup();
 });
 
-// Every test gets its own user, so tests never see each other's data.
+// Every test starts from an empty database.
 beforeEach(async () => {
-  uid = `user-${crypto.randomUUID()}`;
+  await testEnv.clearFirestore();
   ids = {};
   const seed = [
     { name: 'HDFC', type: 'Bank', balance: 1000 },

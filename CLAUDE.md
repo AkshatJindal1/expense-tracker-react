@@ -26,6 +26,8 @@ npx vitest run --project unit -t "Splitwise"   # Single test by name
 
 Tests are business logic only; there are no component/render tests. Unit tests (`tests/unit/`) cover the pure functions in `src/lib/transactions.js`. Functional tests (`tests/functional/`) run `src/lib/transactionStore.js` against a real Firestore emulator: the `test:functional` script wraps Vitest in `firebase emulators:exec` with the demo project `demo-expense-tracker` (no real Firebase project is touched). They need the global `firebase` CLI and Java 11+. Each functional test uses a fresh random uid, so no cleanup is needed between tests.
 
+Security rules (`firestore.rules`) and indexes (`firestore.indexes.json`) live in the repo and are deployed separately with `firebase deploy --only firestore` (the CI workflow deploys hosting only). Rules allow two hard-coded uids, each only under `users/{uid}` and `analytics/{uid}`. The emulator enforces the rules, so client-side functional tests sign in through `@firebase/rules-unit-testing` (`tests/functional/emulator.js`) as an allowed uid and clear the database before each test; test files therefore run serially.
+
 A Husky pre-commit hook runs lint-staged (`prettier --write` then `eslint --fix` on staged `{src,tests}/**/*.{js,jsx}`). The deploy workflow runs `npm test` (unit tests only) before building; functional tests are not run in CI.
 
 Env vars (`VITE_API_KEY`, `VITE_AUTH_DOMAIN`, `VITE_PROJECT_ID`, `VITE_STORAGE_BUCKET`, `VITE_MESSAGING_SENDER_ID`, `VITE_APP_ID`, `VITE_SENTRY_DSN`) come from `.env.local`. Pushing to `main` auto-deploys to Firebase Hosting via `.github/workflows/deploy.yml` — there is no staging step.

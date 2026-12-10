@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // Functional test files share one emulator database and clear it between
+    // tests, so files run one at a time (per-project setting is not honoured).
+    fileParallelism: false,
     projects: [
       {
         test: {

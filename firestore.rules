@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Deployed with `firebase deploy --only firestore`. Tested by
+// tests/functional/firestoreRules.test.js on the emulator.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Only these sign-ins may use the app at all.
+    function isAllowedUser() {
+      return request.auth != null && request.auth.uid in [
+        '4ODnhZP6JOUgdINPF8m6jW00ewM2',
+        'YJcqnbjobCeSXJ0bT2uJCLO329r1'
+      ];
+    }
+
+    // ...and each of them only their own data.
+    function isOwner(userId) {
+      return isAllowedUser() && request.auth.uid == userId;
+    }
+
+    // Transactions, accounts and categories.
+    match /users/{userId}/{document=**} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Monthly and daily analytics.
+    match /analytics/{userId}/{document=**} {
+      allow read, write: if isOwner(userId);
+    }
+  }
+}

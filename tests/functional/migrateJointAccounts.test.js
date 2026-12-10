@@ -3,44 +3,29 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import {
-  initializeApp as initClientApp,
-  deleteApp as deleteClientApp,
-} from 'firebase/app';
-import {
-  connectFirestoreEmulator,
-  getFirestore as getClientFirestore,
-  terminate,
-} from 'firebase/firestore';
 import { migrateJointAccounts } from '../../scripts/migrate-joint-accounts.mjs';
 import { deleteTransactions } from '../../src/lib/transactionStore.js';
+import { OWNER, PROJECT_ID, createTestEnv } from './emulator.js';
 
-const PROJECT_ID = 'demo-expense-tracker';
-const [host, port] = (
-  process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080'
-).split(':');
-
+let testEnv;
 let adminApp;
 let db;
-let clientApp;
 let clientDb;
-let uid;
+const uid = OWNER;
 let user;
 
-beforeAll(() => {
+beforeAll(async () => {
   // firebase-admin reaches the emulator through FIRESTORE_EMULATOR_HOST,
-  // which `firebase emulators:exec` sets.
-  process.env.FIRESTORE_EMULATOR_HOST ||= `${host}:${port}`;
+  // which `firebase emulators:exec` sets; it bypasses security rules.
+  process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
   adminApp = initializeApp({ projectId: PROJECT_ID }, 'migration-tests');
   db = getFirestore(adminApp);
-  clientApp = initClientApp({ projectId: PROJECT_ID }, 'migration-client');
-  clientDb = getClientFirestore(clientApp);
-  connectFirestoreEmulator(clientDb, host, Number(port));
+  testEnv = await createTestEnv();
+  clientDb = testEnv.authenticatedContext(uid).firestore();
 });
 
 afterAll(async () => {
-  await terminate(clientDb);
-  await deleteClientApp(clientApp);
+  await testEnv.cleanup();
   await deleteApp(adminApp);
 });
 
@@ -50,7 +35,7 @@ const ids = {};
 // Old model: Joint stores the user's half (500 of a real 1000), and expenses
 // from it store half the amount.
 beforeEach(async () => {
-  uid = `user-${crypto.randomUUID()}`;
+  await testEnv.clearFirestore();
   user = db.collection('users').doc(uid);
   const accounts = [
     { key: 'hdfc', name: 'HDFC', type: 'Bank', balance: 1000 },
