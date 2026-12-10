@@ -1,4 +1,5 @@
 import React from 'react';
+import { PARTNER } from '../lib/transactions.js';
 
 // It's good practice to define this map outside the component
 const accountTypeIcons = {
@@ -34,16 +35,13 @@ export const TransactionCard = ({
 
   let detailString = '';
   if (tx.type === 'Transfer') {
-    detailString = `${tx.source} → ${tx.destination}`;
+    detailString = `${tx.source ?? PARTNER} → ${tx.destination ?? PARTNER}`;
   } else if (tx.type === 'Expense') {
     detailString = tx.source;
   } else {
     detailString = tx.destination;
   }
-  let amount = tx.amount;
-  if (account.isShared && tx.type === 'Expense') {
-    amount *= 2.0; // Display the full amount for shared accounts
-  }
+  const amount = tx.amount;
 
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'

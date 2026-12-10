@@ -1,7 +1,7 @@
 import React from 'react';
-import { useTheme } from '../context/ThemeContext.jsx';
+import { useTheme } from '../context/theme.js';
 
-export const themeOptions = [
+const themeOptions = [
   { value: 'light', label: 'Light', icon: 'light_mode' },
   { value: 'dark', label: 'Dark', icon: 'dark_mode' },
   { value: 'system', label: 'System', icon: 'brightness_auto' },

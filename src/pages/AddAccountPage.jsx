@@ -16,7 +16,7 @@ export const AddAccountPage = ({
   const [initialBalance, setInitialBalance] = useState(
     initialData?.balance || '0'
   );
-  const [isShared, setIsShared] = useState(false);
+  const [isJoint, setIsJoint] = useState(false);
   const [errors, setErrors] = useState({});
 
   const validate = () => {
@@ -33,19 +33,12 @@ export const AddAccountPage = ({
       return;
     }
 
-    const accountData = {
-      id: initialData?.id,
-      name,
-      type,
-      // If the account is shared, we store half the balance which is my share.
-      balance: isShared
-        ? parseFloat(initialBalance) / 2.0
-        : parseFloat(initialBalance) || 0,
-      isShared: isShared,
-    };
-    // Don't update balance if editing, only set on creation
-    if (isEditing) {
-      delete accountData.balance;
+    const accountData = { id: initialData?.id, name, type };
+    // Balance and joint status are only set on creation. A joint account holds
+    // its real balance; myShare is the user's part of its spending.
+    if (!isEditing) {
+      accountData.balance = parseFloat(initialBalance) || 0;
+      if (isJoint) accountData.myShare = 0.5;
     }
     onSave(accountData);
   };
@@ -129,17 +122,17 @@ export const AddAccountPage = ({
               </span>
               <div className="flex flex-col">
                 <span className="text-gray-800 dark:text-gray-200">
-                  Shared Account
+                  Joint Account
                 </span>
                 <span className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                  Displays 2x balance on Dashboard
+                  Shared 50/50 with your partner. Enter the real balance.
                 </span>
               </div>
             </div>
             <input
               type="checkbox"
-              checked={isShared}
-              onChange={(e) => setIsShared(e.target.checked)}
+              checked={isJoint}
+              onChange={(e) => setIsJoint(e.target.checked)}
               className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600 dark:bg-slate-700"
             />
           </label>

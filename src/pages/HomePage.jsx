@@ -9,6 +9,7 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { db } from '../firebase.js';
+import { myShareOfBalance } from '../lib/transactions.js';
 
 export const HomePage = ({
   user,
@@ -112,7 +113,8 @@ export const HomePage = ({
       if (!grouped[acc.type]) {
         grouped[acc.type] = { total: 0, accounts: [] };
       }
-      const balance = acc.isShared ? acc.balance * 2 : acc.balance || 0;
+      // Joint accounts count at your share, so totals are your own money.
+      const balance = myShareOfBalance(acc);
       grouped[acc.type].total += balance;
       grouped[acc.type].accounts.push({ name: acc.name, balance });
     });

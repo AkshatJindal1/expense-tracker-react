@@ -1,4 +1,8 @@
 import React from 'react';
+import { isJointAccount, myShareOfBalance } from '../lib/transactions.js';
+
+const formatINR = (value) =>
+  (value || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
 export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
   const accountTypeIcons = {
@@ -7,9 +11,7 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
     Wallet: 'account_balance_wallet',
     Splitwise: 'receipt_long',
   };
-  const displayBalance = account.isShared
-    ? account.balance * 2
-    : account.balance;
+  const isJoint = isJointAccount(account);
   const icon = accountTypeIcons[account.type] || 'credit_score';
   const bgColor = isSelected
     ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-500 border'
@@ -32,14 +34,19 @@ export const AccountCard = ({ account, isSelecting, isSelected, onClick }) => {
         <p className="font-normal">{account.name}</p>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {account.type}
+          {isJoint && ' · Joint'}
         </p>
       </div>
-      <p className="text-sm italic text-gray-500 dark:text-gray-400 ml-2">
-        {(displayBalance || 0).toLocaleString('en-IN', {
-          style: 'currency',
-          currency: 'INR',
-        })}
-      </p>
+      <div className="text-right ml-2">
+        <p className="text-sm italic text-gray-500 dark:text-gray-400">
+          {formatINR(account.balance)}
+        </p>
+        {isJoint && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Your share {formatINR(myShareOfBalance(account))}
+          </p>
+        )}
+      </div>
     </div>
   );
 };

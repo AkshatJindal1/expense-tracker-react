@@ -30,6 +30,9 @@ jobs:
           echo "VITE_APP_ID=${{ secrets.VITE_APP_ID }}" >> .env.production
           echo "VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}" >> .env.production
 
+      - name: Run Tests
+        run: npm test
+
       - name: Build Project
         run: npm run build
 

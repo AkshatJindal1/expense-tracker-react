@@ -5,6 +5,11 @@ import { DateTimeInputs } from '../components/forms/DatetimeInput';
 import { FormRow } from '../components/forms/FormRow';
 import { SplitwiseInput } from '../components/forms/SplitwiseInput';
 import { ButtonSpinner } from '../components/ButtonSpinner.jsx';
+import {
+  PARTNER,
+  computeSplitwiseAmount,
+  isJointAccount,
+} from '../lib/transactions.js';
 
 const TOP_N = 5;
 
@@ -104,18 +109,13 @@ export const AddTransactionPage = ({
 
   useEffect(() => {
     if (initialData) {
-      const isSharedSource = accounts.find(
-        (a) => a.name === initialData.source
-      )?.isShared;
-      const initialAmount =
-        isSharedSource && initialData.type === 'Expense'
-          ? initialData.amount * 2.0
-          : initialData.amount;
+      const isTransfer = initialData.type === 'Transfer';
       setTxType(initialData.type || 'Expense');
-      setAmount(initialAmount || '');
+      setAmount(initialData.amount || '');
       setCategory(initialData.category || '');
-      setSource(initialData.source || '');
-      setDestination(initialData.destination || '');
+      // On a Transfer, a missing side is the partner.
+      setSource(initialData.source || (isTransfer ? PARTNER : ''));
+      setDestination(initialData.destination || (isTransfer ? PARTNER : ''));
       setNotes(initialData.notes || '');
       const d =
         initialData.date && initialData.date.seconds
@@ -152,6 +152,16 @@ export const AddTransactionPage = ({
       newErrors.source = 'Source account is required.';
     if (txType !== 'Expense' && !destination)
       newErrors.destination = 'Destination account is required.';
+    if (
+      txType === 'Transfer' &&
+      (source === PARTNER || destination === PARTNER)
+    ) {
+      const other = source === PARTNER ? destination : source;
+      if (other && !isJointAccount(accounts.find((a) => a.name === other))) {
+        newErrors[source === PARTNER ? 'destination' : 'source'] =
+          'Partner transfers must go to or from a joint account.';
+      }
+    }
     return newErrors;
   };
 
@@ -171,25 +181,20 @@ export const AddTransactionPage = ({
       setErrors(newErrors);
       return;
     }
-    const isSharedSource = accounts.find((a) => a.name === source)?.isShared;
 
-    // In case of shared destination, we should put the full amount first from source to shared destination,
-    // // followed by a half transfer from shared destination to splitwise. Directly implementing it in app
-    // is a bit complicated, so we are leaving that as manual entry.
     setIsSaving(true);
+    // myShare and the Splitwise amount for joint accounts are derived when
+    // saving (prepareTransaction), from the same rules as the preview below.
     const transactionData = {
       id: initialData?.id,
       type: txType,
-      amount:
-        isSharedSource && txType === 'Expense'
-          ? parseFloat(amount) / 2.0
-          : parseFloat(amount),
+      amount: parseFloat(amount),
       category,
       source: txType === 'Income' ? null : source,
       destination: txType === 'Expense' ? null : destination,
       date: new Date(`${date}T${time}`),
       notes,
-      splitAmount: isSplit ? parseFloat(splitAmount) || 0 : 0,
+      splitAmount: isSplit && !isJointSource ? parseFloat(splitAmount) || 0 : 0,
     };
     try {
       await onSave(transactionData);
@@ -214,13 +219,30 @@ export const AddTransactionPage = ({
     });
   };
 
+  const isJointSource =
+    txType === 'Expense' &&
+    isJointAccount(accounts.find((a) => a.name === source));
+  const hasJointAccount = accounts.some(isJointAccount);
+  const splitwisePreview =
+    txType === 'Transfer'
+      ? computeSplitwiseAmount(
+          {
+            type: txType,
+            amount: parseFloat(amount) || 0,
+            source,
+            destination,
+          },
+          accounts
+        )
+      : 0;
+
   const handleAccountSelect = (setter, currentValue, fieldName, isSource) => {
     const topKeys = isSource ? topSources : topDestinations;
 
-    const allItems = accounts
+    const accountItems = accounts
       .map((a) => ({
         value: a.name,
-        subtext: a.isShared ? 'Shared Account' : '',
+        subtext: isJointAccount(a) ? 'Joint Account' : '',
         subtextLeft: a.type,
         subtextRight: (a.balance || 0).toLocaleString('en-IN', {
           style: 'currency',
@@ -228,6 +250,14 @@ export const AddTransactionPage = ({
         }),
       }))
       .sort((a, b) => a.value.localeCompare(b.value));
+    // The partner's own money can fund (or receive from) a joint account.
+    const allItems =
+      txType === 'Transfer' && hasJointAccount
+        ? [
+            { value: PARTNER, subtext: 'Money from or to your partner' },
+            ...accountItems,
+          ]
+        : accountItems;
 
     const ordered = buildOrderedItems(allItems, topKeys);
 
@@ -391,7 +421,32 @@ export const AddTransactionPage = ({
             ></textarea>
           </div>
         </div>
-        {txType === 'Expense' && (
+        {splitwisePreview !== 0 && (
+          <div className="bg-white dark:bg-slate-800 p-3 rounded-lg flex items-center text-sm">
+            <span className="material-symbols-outlined mr-3 text-gray-500 dark:text-gray-400">
+              receipt_long
+            </span>
+            <span className="flex-grow">
+              Splitwise{' '}
+              {splitwisePreview > 0
+                ? 'partner owes you'
+                : 'you owe your partner'}
+            </span>
+            <span
+              className={
+                splitwisePreview > 0
+                  ? 'text-green-600 dark:text-green-400'
+                  : 'text-red-600 dark:text-red-400'
+              }
+            >
+              {Math.abs(splitwisePreview).toLocaleString('en-IN', {
+                style: 'currency',
+                currency: 'INR',
+              })}
+            </span>
+          </div>
+        )}
+        {txType === 'Expense' && !isJointSource && (
           <SplitwiseInput
             isSplit={isSplit}
             onToggle={setIsSplit}

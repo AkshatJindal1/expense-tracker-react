@@ -10,7 +10,7 @@ import {
   Legend,
   ArcElement,
 } from 'chart.js';
-import { useTheme } from '../context/ThemeContext.jsx';
+import { useTheme } from '../context/theme.js';
 import { collection, query, getDocs, limit, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Spinner } from '../components/Spinner.jsx';
