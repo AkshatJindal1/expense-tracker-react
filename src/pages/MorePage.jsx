@@ -1,8 +1,31 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TopAppBar } from '../components/m3.jsx';
 import { useAppData } from '../context/appData.js';
+
+// Google profile photo from sign-in, or the first initial if there is none
+// or it fails to load.
+const Avatar = ({ photoURL, name }) => {
+  const [failed, setFailed] = useState(false);
+  if (photoURL && !failed) {
+    return (
+      <img
+        src={photoURL}
+        alt=""
+        // Google's image host can refuse requests that send a referrer.
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-12 h-12 rounded-full object-cover bg-surface-container-high"
+      />
+    );
+  }
+  return (
+    <span className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center text-title-lg">
+      {name.charAt(0).toUpperCase()}
+    </span>
+  );
+};
 
 const Row = ({ icon, label, supporting, onClick, danger }) => (
   <button
@@ -44,9 +67,7 @@ export const MorePage = ({ onSignOut }) => {
 
       {user && (
         <div className="flex items-center gap-4 px-1 mb-4">
-          <span className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center text-title-lg">
-            {name.charAt(0).toUpperCase()}
-          </span>
+          <Avatar photoURL={user.photoURL} name={name} />
           <span className="min-w-0">
             <span className="block text-title-md truncate">{name}</span>
             <span className="block text-body-sm text-on-surface-variant truncate">
