@@ -12,7 +12,7 @@ import {
 } from '@material/material-color-utilities';
 
 // Fidelity keeps the seed's vivid colour (tonal spot would mute it).
-const SEED = '#0b57d0'; // the app's existing blue
+const SEED = '#00696d'; // teal
 
 export const ROLES = [
   'primary',

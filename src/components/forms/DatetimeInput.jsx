@@ -2,7 +2,7 @@ import React from 'react';
 
 const Field = ({ icon, type, value, onChange, error, label }) => (
   <label
-    className={`min-w-0 flex items-center gap-3 px-4 min-h-14 rounded-m3-md bg-surface-container-low cursor-pointer ${
+    className={`min-w-0 flex items-center gap-2 px-3 min-h-14 rounded-m3-md bg-surface-container-low cursor-pointer ${
       error
         ? 'ring-2 ring-error'
         : 'focus-within:ring-2 focus-within:ring-primary'
@@ -17,7 +17,7 @@ const Field = ({ icon, type, value, onChange, error, label }) => (
       value={value}
       onChange={(e) => onChange(e.target.value)}
       // Native picker icons follow the app theme, not the OS one.
-      className="w-full min-w-0 bg-transparent outline-none text-body-lg text-on-surface [color-scheme:light] dark:[color-scheme:dark]"
+      className="w-full min-w-0 bg-transparent outline-none text-body-md text-on-surface [color-scheme:light] dark:[color-scheme:dark]"
     />
   </label>
 );
