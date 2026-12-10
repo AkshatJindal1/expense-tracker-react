@@ -164,6 +164,32 @@ export const myShareOfBalance = (account) => {
 export const netWorth = (accounts) =>
   roundMoney(accounts.reduce((sum, acc) => sum + myShareOfBalance(acc), 0));
 
+/** Share of available money spent before the home bar turns red. */
+export const SPENDING_WARNING_RATIO = 0.75;
+
+/**
+ * This month's spending against the money available this month: the
+ * balance at the start of the month plus income since. Since
+ * net worth now = start + income - spending, that is simply
+ * net worth now + spending. Rupees in and out.
+ * @param {number} netWorthNow
+ * @param {number} spentThisMonth
+ */
+export const spendingAgainstAvailable = (netWorthNow, spentThisMonth) => {
+  const available = roundMoney(netWorthNow + spentThisMonth);
+  const over = spentThisMonth > available;
+  let ratio = 0;
+  if (available > 0) ratio = spentThisMonth / available;
+  else if (spentThisMonth > 0) ratio = Infinity;
+  return {
+    available,
+    ratio,
+    over,
+    overBy: over ? roundMoney(spentThisMonth - available) : 0,
+    warn: ratio > SPENDING_WARNING_RATIO,
+  };
+};
+
 /** The share to store on an Expense/Income, or undefined if not joint. */
 export const computeMyShare = (tx, accounts) => {
   const name =

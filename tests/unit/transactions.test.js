@@ -8,6 +8,7 @@ import {
   computeTransactionEffects,
   describeTransactionExtras,
   netWorth,
+  spendingAgainstAvailable,
   getAnalyticsIds,
   isJointAccount,
   myShareOfBalance,
@@ -724,5 +725,47 @@ describe('netWorth', () => {
 
   it('is zero with no accounts', () => {
     expect(netWorth([])).toBe(0);
+  });
+});
+
+describe('spendingAgainstAvailable', () => {
+  it('measures spending against start-of-month balance plus income', () => {
+    // Started with 2,00,000, earned 50,000, spent 41,800 => now 2,08,200.
+    expect(spendingAgainstAvailable(208200, 41800)).toEqual({
+      available: 250000,
+      ratio: 41800 / 250000,
+      over: false,
+      overBy: 0,
+      warn: false,
+    });
+  });
+
+  it('warns past 75% of what is available', () => {
+    expect(spendingAgainstAvailable(18000, 96000).warn).toBe(true);
+    expect(spendingAgainstAvailable(40000, 96000).warn).toBe(false);
+  });
+
+  it('reports spending beyond what was available (negative net worth)', () => {
+    const result = spendingAgainstAvailable(-14500, 134500);
+    expect(result).toMatchObject({
+      available: 120000,
+      over: true,
+      overBy: 14500,
+      warn: true,
+    });
+  });
+
+  it('handles nothing available', () => {
+    expect(spendingAgainstAvailable(0, 0)).toMatchObject({
+      ratio: 0,
+      over: false,
+      warn: false,
+    });
+    expect(spendingAgainstAvailable(-500, 200)).toMatchObject({
+      available: -300,
+      ratio: Infinity,
+      over: true,
+      overBy: 500,
+    });
   });
 });

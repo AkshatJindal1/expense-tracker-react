@@ -15,6 +15,7 @@ import {
   isJointAccount,
   myShareOfBalance,
   netWorth,
+  spendingAgainstAvailable,
 } from '../lib/transactions.js';
 import {
   DAILY_ANALYTICS,
@@ -26,6 +27,14 @@ import { useAppData } from '../context/appData.js';
 const formatINR = (value) =>
   value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
+// Whole rupees, for the summary card's headline figures.
+const formatRupees = (value) =>
+  value.toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  });
+
 export const HomePage = ({ onNavigate, onEditTxn }) => {
   const {
     user,
@@ -33,7 +42,6 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
     accounts,
     showError,
   } = useAppData();
-  const [period, setPeriod] = useState('monthly'); // 'daily' | 'weekly' | 'monthly'
   const [expandedBalances, setExpandedBalances] = useState({}); // e.g., { 'Bank': true }
   const [summaryData, setSummaryData] = useState({
     daily: { income: 0, expense: 0 },
@@ -160,13 +168,15 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
     Splitwise: 'receipt_long',
   };
 
-  const periods = [
-    ['daily', 'Today'],
-    ['weekly', 'This week'],
-    ['monthly', 'This month'],
-  ];
-  const { income, expense } = summaryData[period];
   const myNetWorth = netWorth(accounts || []);
+  const spentThisMonth = summaryData.monthly.expense;
+  const budget = spendingAgainstAvailable(myNetWorth, spentThisMonth);
+  // Over 100%: the available part fills, the overspend is hatched.
+  const fillPercent = budget.over
+    ? spentThisMonth > 0
+      ? (Math.max(budget.available, 0) / spentThisMonth) * 100
+      : 0
+    : budget.ratio * 100;
   const today = new Date().toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
@@ -181,63 +191,86 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
         <h1 className="text-headline-sm truncate">Hello, {userName}</h1>
       </header>
 
-      {/* Hero: your money, then income and spending for the chosen period */}
-      <section className="rounded-m3-xl bg-primary-container text-on-primary-container p-5 mb-6">
-        <p className="text-label-lg opacity-80">Net worth (your share)</p>
-        <p
-          className={`text-display-sm tabular-nums mt-1 ${myNetWorth < 0 ? 'text-error' : ''}`}
-        >
-          {formatINR(myNetWorth)}
-        </p>
-
-        <div
-          role="tablist"
-          aria-label="Summary period"
-          className="flex gap-2 mt-5 mb-3"
-        >
-          {periods.map(([key, label]) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={period === key}
-              onClick={() => setPeriod(key)}
-              className={`h-8 px-3 rounded-m3-sm text-label-lg border transition-colors ${
-                period === key
-                  ? 'bg-on-primary-container text-primary-container border-transparent'
-                  : 'border-on-primary-container/40 hover:bg-on-primary-container/10'
-              }`}
+      {/* Summary: net worth, recent spending, and the month against what's available */}
+      <section className="rounded-m3-xl bg-secondary-container text-on-secondary-container p-5 mb-6">
+        <div className="flex justify-between items-start">
+          <div>
+            <p className="text-label-lg opacity-80">Net worth (your share)</p>
+            <p
+              className={`text-title-lg tabular-nums mt-1 ${myNetWorth < 0 ? 'text-error' : ''}`}
             >
-              {label}
-            </button>
-          ))}
+              {formatRupees(myNetWorth)}
+            </p>
+          </div>
+          <span className="material-symbols-outlined opacity-70">
+            account_balance_wallet
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="mt-3 pt-3 border-t border-on-secondary-container/20 grid grid-cols-2 text-center">
           {[
-            ['Income', income, 'south_west'],
-            ['Spending', expense, 'north_east'],
-          ].map(([label, value, icon]) => (
-            <div
-              key={label}
-              className="rounded-m3-lg bg-surface-container-lowest text-on-surface p-3"
-            >
-              <div className="flex items-center gap-1 text-label-md text-on-surface-variant">
-                <span
-                  className={`material-symbols-outlined text-[18px] ${
-                    label === 'Income'
-                      ? 'text-green-700 dark:text-green-400'
-                      : 'text-error'
-                  }`}
-                >
-                  {icon}
-                </span>
-                {label}
-              </div>
-              <p className="text-title-lg tabular-nums mt-1 truncate">
-                {formatINR(value)}
+            ['Spent today', summaryData.daily.expense],
+            ['Spent this week', summaryData.weekly.expense],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <p className="text-label-md opacity-70">{label}</p>
+              <p className="text-title-md tabular-nums">
+                {formatRupees(value)}
               </p>
             </div>
           ))}
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-on-secondary-container/20">
+          <div className="flex justify-between items-baseline">
+            <p className="text-title-sm">Spent this month</p>
+            <p
+              className={`text-title-md tabular-nums ${budget.over ? 'text-error' : ''}`}
+            >
+              {formatRupees(spentThisMonth)}
+            </p>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Spent this month of money available"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(100, Math.round(budget.ratio * 100))}
+            className="mt-2 h-2.5 rounded-full bg-on-secondary-container/15 overflow-hidden flex"
+          >
+            <div
+              className={`h-full ${budget.warn ? 'bg-error' : 'bg-primary'} ${budget.over ? '' : 'rounded-full'}`}
+              style={{ width: `${fillPercent}%` }}
+            />
+            {budget.over && (
+              <div
+                className="h-full flex-grow bg-error/40"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(45deg, transparent 0 4px, rgb(var(--md-error)) 4px 6px)',
+                }}
+              />
+            )}
+          </div>
+          <p
+            className={`mt-1 text-body-sm ${budget.over ? 'text-error' : 'opacity-80'}`}
+          >
+            {budget.over
+              ? `${formatRupees(budget.overBy)} more than available (${formatRupees(Math.max(budget.available, 0))}) · paid on credit`
+              : `${Math.round(budget.ratio * 100)}% of ${formatRupees(budget.available)} available`}
+          </p>
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-on-secondary-container/20 flex justify-between items-baseline">
+          <span className="text-body-md opacity-70 flex items-center gap-1">
+            <span className="material-symbols-outlined text-[18px] text-green-700 dark:text-green-400">
+              south_west
+            </span>
+            Income this month
+          </span>
+          <span className="text-title-lg tabular-nums">
+            {formatRupees(summaryData.monthly.income)}
+          </span>
         </div>
       </section>
 
