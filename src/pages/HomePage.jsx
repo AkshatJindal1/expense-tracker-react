@@ -9,19 +9,28 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { db } from '../firebase.js';
-import { isJointAccount, myShareOfBalance } from '../lib/transactions.js';
+import {
+  getAnalyticsIds,
+  isJointAccount,
+  myShareOfBalance,
+} from '../lib/transactions.js';
+import {
+  DAILY_ANALYTICS,
+  MONTHLY_ANALYTICS,
+  analyticsConverter,
+} from '../lib/money.js';
+import { useAppData } from '../context/appData.js';
 
 const formatINR = (value) =>
   value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
-export const HomePage = ({
-  user,
-  transactions,
-  accounts,
-  onNavigate,
-  onEditTxn,
-  showError,
-}) => {
+export const HomePage = ({ onNavigate, onEditTxn }) => {
+  const {
+    user,
+    recentTransactions: transactions,
+    accounts,
+    showError,
+  } = useAppData();
   const [expandedSummary, setExpandedSummary] = useState(null); // 'Income', 'Spending', or null
   const [expandedBalances, setExpandedBalances] = useState({}); // e.g., { 'Bank': true }
   const [summaryData, setSummaryData] = useState({
@@ -37,16 +46,16 @@ export const HomePage = ({
       if (!user) return;
       try {
         const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
+        // Same calendar (APP_TIME_ZONE) as the analytics documents.
+        const { monthId, dayId: todayId } = getAnalyticsIds(now);
 
         // Fetch monthly summary
-        const monthId = `${year}-${month}`;
         const monthlyAnalyticsRef = collection(
           db,
-          `analytics/${user.uid}/monthly`
-        );
+          'analytics',
+          user.uid,
+          MONTHLY_ANALYTICS
+        ).withConverter(analyticsConverter);
         const monthlyQuery = query(
           monthlyAnalyticsRef,
           where('__name__', '==', monthId)
@@ -58,7 +67,12 @@ export const HomePage = ({
         };
 
         // Fetch last 7 daily summaries for weekly calculation
-        const dailyAnalyticsRef = collection(db, `analytics/${user.uid}/daily`);
+        const dailyAnalyticsRef = collection(
+          db,
+          'analytics',
+          user.uid,
+          DAILY_ANALYTICS
+        ).withConverter(analyticsConverter);
         const dailyQuery = query(
           dailyAnalyticsRef,
           orderBy('__name__', 'desc'),
@@ -70,8 +84,6 @@ export const HomePage = ({
         let weeklyExpense = 0;
         let dailyIncome = 0;
         let dailyExpense = 0;
-
-        const todayId = `${monthId}-${day}`;
 
         dailySnap.docs.forEach((doc) => {
           const data = doc.data();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { auth, db } from './firebase.js';
 import {
@@ -18,7 +18,13 @@ import {
   updateDoc,
   limit,
 } from 'firebase/firestore';
-import { saveTransaction, deleteTransactions } from './lib/transactionStore.js';
+import {
+  saveAccount,
+  saveTransaction,
+  deleteTransactions,
+} from './lib/transactionStore.js';
+import { accountConverter, transactionConverter } from './lib/money.js';
+import { AppDataContext } from './context/appData.js';
 import { buildAdjustmentTransaction } from './lib/transactions.js';
 
 // Component Imports
@@ -77,21 +83,24 @@ function App() {
       return;
     }
     const txQuery = query(
-      collection(db, 'users', user.uid, 'transactions'),
+      collection(db, 'users', user.uid, 'transactions').withConverter(
+        transactionConverter
+      ),
       orderBy('date', 'desc'),
       limit(10)
     );
+    // Converters turn stored paise into rupees (amount, balance, ...).
     const txUnsub = onSnapshot(txQuery, (snapshot) =>
-      setTransactions(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-      )
+      setTransactions(snapshot.docs.map((doc) => doc.data()))
     );
     const accQuery = query(
-      collection(db, 'users', user.uid, 'accounts'),
+      collection(db, 'users', user.uid, 'accounts').withConverter(
+        accountConverter
+      ),
       orderBy('name')
     );
     const accUnsub = onSnapshot(accQuery, (snapshot) =>
-      setAccounts(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })))
+      setAccounts(snapshot.docs.map((doc) => doc.data()))
     );
     const catQuery = query(collection(db, 'users', user.uid, 'categories'));
     const catUnsub = onSnapshot(catQuery, (snapshot) =>
@@ -104,9 +113,10 @@ function App() {
     };
   }, [user]);
 
-  const showError = (message) => {
+  // Stable identities, so effects that depend on them don't re-run.
+  const showError = useCallback((message) => {
     setError(message);
-  };
+  }, []);
 
   const clearError = () => {
     setError('');
@@ -126,9 +136,24 @@ function App() {
 
   // --- Data Handling ---
 
-  const openSelectionSheet = (title, items, currentValue, onSelect) => {
-    setSheetConfig({ isOpen: true, title, items, currentValue, onSelect });
-  };
+  const openSelectionSheet = useCallback(
+    (title, items, currentValue, onSelect) => {
+      setSheetConfig({ isOpen: true, title, items, currentValue, onSelect });
+    },
+    []
+  );
+
+  const appData = useMemo(
+    () => ({
+      user,
+      accounts,
+      categories,
+      recentTransactions: transactions,
+      showError,
+      openSelectionSheet,
+    }),
+    [user, accounts, categories, transactions, showError, openSelectionSheet]
+  );
 
   const closeSelectionSheet = () => {
     setSheetConfig({ isOpen: false });
@@ -151,14 +176,13 @@ function App() {
   };
 
   const handleSaveAccount = async (accountData) => {
-    const { id, ...data } = accountData;
-    const collectionRef = collection(db, 'users', user.uid, 'accounts');
-    if (id) {
-      await updateDoc(doc(collectionRef, id), data);
-    } else {
-      await addDoc(collectionRef, data);
+    try {
+      await saveAccount(db, user.uid, accountData);
+      handleBack();
+    } catch (error) {
+      console.error('Account save failed: ', error);
+      showError('Failed to save account. Please try again.');
     }
-    handleBack();
   };
 
   const performDeleteAccounts = async (ids) => {
@@ -236,204 +260,180 @@ function App() {
   const showBottomNav = bottomNavPaths.includes(location.pathname);
 
   return (
-    <div>
-      <div className="pb-20">
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <HomePage
-                user={user}
-                transactions={transactions}
-                accounts={accounts}
-                onNavigate={(path) => navigate(path)}
-                onEditTxn={(item) =>
-                  navigate('/add-transaction', { state: { initialData: item } })
-                }
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/add-transaction"
-            element={
-              <AddTransactionPage
-                onSave={async (data) => {
-                  await handleSaveTransaction(data);
-                  navigate('/transactions');
-                }}
-                onBack={handleBack}
-                onDelete={(id) =>
-                  showConfirmation({
-                    title: 'Delete Transaction?',
-                    message: 'This cannot be undone.',
-                    confirmText: 'Delete',
-                    onConfirm: async () => {
-                      await performDeleteTransactions([id]);
-                      handleBack();
-                    },
-                  })
-                }
-                accounts={accounts}
-                categories={categories}
-                transactions={transactions}
-                openSelectionSheet={openSelectionSheet}
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/transactions"
-            element={
-              <AllTransactionsPage
-                user={user}
-                db={db}
-                onEdit={(item) =>
-                  navigate('/add-transaction', { state: { initialData: item } })
-                }
-                onDelete={(ids) =>
-                  showConfirmation({
-                    title: `Delete ${ids.length} Transaction(s)?`,
-                    message: 'This cannot be undone.',
-                    confirmText: 'Delete',
-                    onConfirm: () => performDeleteTransactions(ids),
-                  })
-                }
-                accounts={accounts}
-                openSelectionSheet={openSelectionSheet}
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/analytics"
-            element={
-              <AnalyticsPage
-                user={user}
-                transactions={transactions}
-                onBack={handleBack}
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/more"
-            element={<MorePage onSignOut={handleSignOut} />}
-            showError={showError}
-          />
-          <Route
-            path="/accounts"
-            element={
-              <AccountsPage
-                accounts={accounts}
-                onBack={handleBack}
-                onAddNew={() => navigate('/add-account')}
-                onEdit={(item) =>
-                  navigate('/add-account', { state: { initialData: item } })
-                }
-                onDelete={(ids) =>
-                  showConfirmation({
-                    title: `Delete ${ids.length} Account(s)?`,
-                    message:
-                      'This may affect existing transactions. This action cannot be undone.',
-                    confirmText: 'Delete',
-                    onConfirm: () => performDeleteAccounts(ids),
-                  })
-                }
-              />
-            }
-          />
-          <Route
-            path="/add-account"
-            element={
-              <AddAccountPage
-                onSave={handleSaveAccount}
-                onBack={handleBack}
-                onDelete={(id) =>
-                  showConfirmation({
-                    title: 'Delete Account?',
-                    message:
-                      'Are you sure you want to delete this account? This action cannot be undone.',
-                    confirmText: 'Delete',
-                    onConfirm: async () => {
-                      await performDeleteAccounts([id]);
-                      handleBack();
-                    },
-                  })
-                }
-                openSelectionSheet={openSelectionSheet}
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/categories"
-            element={
-              <CategoriesPage
-                categories={categories}
-                onBack={handleBack}
-                onAddNew={() => navigate('/add-category')}
-                onEdit={(item) =>
-                  navigate('/add-category', { state: { initialData: item } })
-                }
-                onDelete={(ids) =>
-                  showConfirmation({
-                    title: `Delete ${ids.length} Category(s)?`,
-                    message:
-                      'This will not delete existing transactions with this category. Are you sure?',
-                    confirmText: 'Delete',
-                    onConfirm: () => performDeleteCategories(ids),
-                  })
-                }
-              />
-            }
-          />
-          <Route
-            path="/add-category"
-            element={
-              <AddCategoryPage
-                onSave={handleSaveCategory}
-                onBack={handleBack}
-                onDelete={(id) =>
-                  showConfirmation({
-                    title: 'Delete Category?',
-                    message: 'Are you sure?',
-                    confirmText: 'Delete',
-                    onConfirm: async () => {
-                      await performDeleteCategories([id]);
-                      handleBack();
-                    },
-                  })
-                }
-                openSelectionSheet={openSelectionSheet}
-                showError={showError}
-              />
-            }
-          />
-          <Route
-            path="/adjustment"
-            element={
-              <AdjustmentPage
-                onBack={handleBack}
-                onSave={handleSaveAdjustment}
-                accounts={accounts}
-                openSelectionSheet={openSelectionSheet}
-              />
-            }
-          />
-        </Routes>
-        {showBottomNav && (
-          <BottomNav onAddTransaction={() => navigate('/add-transaction')} />
-        )}
+    <AppDataContext.Provider value={appData}>
+      <div>
+        <div className="pb-20">
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <HomePage
+                  onNavigate={(path) => navigate(path)}
+                  onEditTxn={(item) =>
+                    navigate('/add-transaction', {
+                      state: { initialData: item },
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/add-transaction"
+              element={
+                <AddTransactionPage
+                  onSave={async (data) => {
+                    await handleSaveTransaction(data);
+                    navigate('/transactions');
+                  }}
+                  onBack={handleBack}
+                  onDelete={(id) =>
+                    showConfirmation({
+                      title: 'Delete Transaction?',
+                      message: 'This cannot be undone.',
+                      confirmText: 'Delete',
+                      onConfirm: async () => {
+                        await performDeleteTransactions([id]);
+                        handleBack();
+                      },
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/transactions"
+              element={
+                <AllTransactionsPage
+                  onEdit={(item) =>
+                    navigate('/add-transaction', {
+                      state: { initialData: item },
+                    })
+                  }
+                  onDelete={(ids) =>
+                    showConfirmation({
+                      title: `Delete ${ids.length} Transaction(s)?`,
+                      message: 'This cannot be undone.',
+                      confirmText: 'Delete',
+                      onConfirm: () => performDeleteTransactions(ids),
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/analytics"
+              element={<AnalyticsPage onBack={handleBack} />}
+            />
+            <Route
+              path="/more"
+              element={<MorePage onSignOut={handleSignOut} />}
+            />
+            <Route
+              path="/accounts"
+              element={
+                <AccountsPage
+                  onBack={handleBack}
+                  onAddNew={() => navigate('/add-account')}
+                  onEdit={(item) =>
+                    navigate('/add-account', { state: { initialData: item } })
+                  }
+                  onDelete={(ids) =>
+                    showConfirmation({
+                      title: `Delete ${ids.length} Account(s)?`,
+                      message:
+                        'This may affect existing transactions. This action cannot be undone.',
+                      confirmText: 'Delete',
+                      onConfirm: () => performDeleteAccounts(ids),
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/add-account"
+              element={
+                <AddAccountPage
+                  onSave={handleSaveAccount}
+                  onBack={handleBack}
+                  onDelete={(id) =>
+                    showConfirmation({
+                      title: 'Delete Account?',
+                      message:
+                        'Are you sure you want to delete this account? This action cannot be undone.',
+                      confirmText: 'Delete',
+                      onConfirm: async () => {
+                        await performDeleteAccounts([id]);
+                        handleBack();
+                      },
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/categories"
+              element={
+                <CategoriesPage
+                  onBack={handleBack}
+                  onAddNew={() => navigate('/add-category')}
+                  onEdit={(item) =>
+                    navigate('/add-category', { state: { initialData: item } })
+                  }
+                  onDelete={(ids) =>
+                    showConfirmation({
+                      title: `Delete ${ids.length} Category(s)?`,
+                      message:
+                        'This will not delete existing transactions with this category. Are you sure?',
+                      confirmText: 'Delete',
+                      onConfirm: () => performDeleteCategories(ids),
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/add-category"
+              element={
+                <AddCategoryPage
+                  onSave={handleSaveCategory}
+                  onBack={handleBack}
+                  onDelete={(id) =>
+                    showConfirmation({
+                      title: 'Delete Category?',
+                      message: 'Are you sure?',
+                      confirmText: 'Delete',
+                      onConfirm: async () => {
+                        await performDeleteCategories([id]);
+                        handleBack();
+                      },
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/adjustment"
+              element={
+                <AdjustmentPage
+                  onBack={handleBack}
+                  onSave={handleSaveAdjustment}
+                />
+              }
+            />
+          </Routes>
+          {showBottomNav && (
+            <BottomNav onAddTransaction={() => navigate('/add-transaction')} />
+          )}
+        </div>
+        <SelectionSheet config={sheetConfig} onClose={closeSelectionSheet} />
+        <ConfirmationModal
+          config={confirmationConfig}
+          onConfirm={handleConfirm}
+          onCancel={handleCancelConfirm}
+        />
+        <ErrorSnackbar message={error} onClear={clearError} />
       </div>
-      <SelectionSheet config={sheetConfig} onClose={closeSelectionSheet} />
-      <ConfirmationModal
-        config={confirmationConfig}
-        onConfirm={handleConfirm}
-        onCancel={handleCancelConfirm}
-      />
-      <ErrorSnackbar message={error} onClear={clearError} />
-    </div>
+    </AppDataContext.Provider>
   );
 }
 

@@ -12,8 +12,10 @@ import {
 } from 'chart.js';
 import { useTheme } from '../context/theme.js';
 import { collection, query, getDocs, limit, orderBy } from 'firebase/firestore';
+import { MONTHLY_ANALYTICS, analyticsConverter } from '../lib/money.js';
 import { db } from '../firebase';
 import { Spinner } from '../components/Spinner.jsx';
+import { useAppData } from '../context/appData.js';
 
 ChartJS.register(
   CategoryScale,
@@ -25,7 +27,8 @@ ChartJS.register(
   Legend
 );
 
-export const AnalyticsPage = ({ user, onBack, showError }) => {
+export const AnalyticsPage = ({ onBack }) => {
+  const { user, showError } = useAppData();
   const { resolvedTheme } = useTheme();
   const [monthlySummaries, setMonthlySummaries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -73,14 +76,17 @@ export const AnalyticsPage = ({ user, onBack, showError }) => {
       setLoading(true);
       try {
         const q = query(
-          collection(db, `analytics/${user.uid}/monthly`),
+          collection(
+            db,
+            'analytics',
+            user.uid,
+            MONTHLY_ANALYTICS
+          ).withConverter(analyticsConverter),
           orderBy('__name__', 'desc'),
           limit(6)
         );
         const querySnapshot = await getDocs(q);
-        const summaries = querySnapshot.docs
-          .map((doc) => ({ id: doc.id, ...doc.data() }))
-          .reverse();
+        const summaries = querySnapshot.docs.map((doc) => doc.data()).reverse();
         setMonthlySummaries(summaries);
       } catch (error) {
         console.error('Error fetching analytics:', error);

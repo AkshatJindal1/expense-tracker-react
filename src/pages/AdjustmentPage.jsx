@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
+import { useAppData } from '../context/appData.js';
 
-export const AdjustmentPage = ({
-  onBack,
-  onSave,
-  accounts,
-  openSelectionSheet,
-}) => {
+export const AdjustmentPage = ({ onBack, onSave }) => {
+  const { accounts, openSelectionSheet } = useAppData();
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [actualBalance, setActualBalance] = useState('');
   const [errors, setErrors] = useState({});

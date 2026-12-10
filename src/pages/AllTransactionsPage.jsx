@@ -11,18 +11,14 @@ import {
 import { TransactionCard } from '../components/TransactionCard';
 import { FilterSheet } from '../components/FilterSheet';
 import { Spinner } from '../components/Spinner.jsx';
+import { transactionConverter } from '../lib/money.js';
+import { useAppData } from '../context/appData.js';
+import { db } from '../firebase.js';
 
 const PAGE_SIZE = 25;
 
-export const AllTransactionsPage = ({
-  user,
-  db,
-  onEdit,
-  onDelete,
-  accounts,
-  openSelectionSheet,
-  showError,
-}) => {
+export const AllTransactionsPage = ({ onEdit, onDelete }) => {
+  const { user, accounts, openSelectionSheet, showError } = useAppData();
   const [transactions, setTransactions] = useState([]);
   const [lastVisible, setLastVisible] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -43,8 +39,15 @@ export const AllTransactionsPage = ({
 
   const buildQuery = useCallback(
     (startAfterDoc = null) => {
-      const transactionsRef = collection(db, 'users', user.uid, 'transactions');
-      let q = query(transactionsRef, orderBy(sort.by, sort.order));
+      const transactionsRef = collection(
+        db,
+        'users',
+        user.uid,
+        'transactions'
+      ).withConverter(transactionConverter);
+      // Amounts are stored in paise; sorting by them sorts the same way.
+      const sortField = sort.by === 'amount' ? 'amountPaise' : sort.by;
+      let q = query(transactionsRef, orderBy(sortField, sort.order));
 
       if (filters.startDate) {
         q = query(q, where('date', '>=', new Date(filters.startDate)));
@@ -72,7 +75,7 @@ export const AllTransactionsPage = ({
       q = query(q, limit(PAGE_SIZE));
       return q;
     },
-    [db, user.uid, sort, filters]
+    [user.uid, sort, filters]
   );
 
   const fetchTransactions = useCallback(
@@ -88,10 +91,7 @@ export const AllTransactionsPage = ({
 
       try {
         const documentSnapshots = await getDocs(q);
-        const newTransactions = documentSnapshots.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
+        const newTransactions = documentSnapshots.docs.map((doc) => doc.data());
 
         if (!loadMore) setTransactions(newTransactions);
         else setTransactions((prev) => [...prev, ...newTransactions]);

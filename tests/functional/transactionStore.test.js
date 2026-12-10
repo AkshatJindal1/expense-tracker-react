@@ -3,7 +3,6 @@
 // `firebase emulators:exec`.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
@@ -13,8 +12,15 @@ import {
 import { OWNER, createTestEnv } from './emulator.js';
 import {
   deleteTransactions,
+  saveAccount,
   saveTransaction,
 } from '../../src/lib/transactionStore.js';
+import {
+  DAILY_ANALYTICS,
+  MONTHLY_ANALYTICS,
+  accountFromStored,
+  analyticsFromStored,
+} from '../../src/lib/money.js';
 import {
   PARTNER,
   buildAdjustmentTransaction,
@@ -47,19 +53,28 @@ beforeEach(async () => {
     { name: 'Joint', type: 'Bank', balance: 0, myShare: 0.5 },
   ];
   for (const account of seed) {
-    const ref = await addDoc(collection(db, 'users', uid, 'accounts'), account);
-    ids[account.name] = ref.id;
+    ids[account.name] = await saveAccount(db, uid, account);
   }
 });
 
+// Reads convert stored paise back to rupees, as the app's screens do.
 const balanceOf = async (name) =>
-  (await getDoc(doc(db, 'users', uid, 'accounts', ids[name]))).data().balance;
+  accountFromStored(
+    (await getDoc(doc(db, 'users', uid, 'accounts', ids[name]))).data()
+  ).balance;
+
+const storedTx = async (id) =>
+  (await getDoc(doc(db, 'users', uid, 'transactions', id))).data();
 
 const monthly = async (monthId) =>
-  (await getDoc(doc(db, 'analytics', uid, 'monthly', monthId))).data();
+  analyticsFromStored(
+    (await getDoc(doc(db, 'analytics', uid, MONTHLY_ANALYTICS, monthId))).data()
+  );
 
 const daily = async (dayId) =>
-  (await getDoc(doc(db, 'analytics', uid, 'daily', dayId))).data();
+  analyticsFromStored(
+    (await getDoc(doc(db, 'analytics', uid, DAILY_ANALYTICS, dayId))).data()
+  );
 
 const transactionCount = async () =>
   (await getDocs(collection(db, 'users', uid, 'transactions'))).size;
@@ -83,14 +98,15 @@ describe('creating transactions', () => {
   it('stores an Expense, debits the account and updates monthly and daily analytics', async () => {
     const id = await saveTransaction(db, uid, expense());
 
-    const stored = (
-      await getDoc(doc(db, 'users', uid, 'transactions', id))
-    ).data();
+    const stored = await storedTx(id);
     expect(stored).toMatchObject({
       type: 'Expense',
-      amount: 100,
+      amountPaise: 10000,
+      source: 'HDFC',
+      sourceId: ids.HDFC,
       involvedAccounts: ['HDFC'],
     });
+    expect(stored).not.toHaveProperty('amount');
     expect(stored.date.toDate()).toEqual(jan5);
     expect(await balanceOf('HDFC')).toBe(900);
 
@@ -344,13 +360,13 @@ describe('joint accounts', () => {
 
   it('stores the partner contribution with a null source and the Splitwise amount', async () => {
     const id = await saveTransaction(db, uid, fund(PARTNER, 6000));
-    const stored = (
-      await getDoc(doc(db, 'users', uid, 'transactions', id))
-    ).data();
+    const stored = await storedTx(id);
     expect(stored).toMatchObject({
       source: null,
+      sourceId: null,
       destination: 'Joint',
-      splitwiseAmount: -3000,
+      destinationId: ids.Joint,
+      splitwiseAmountPaise: -300000,
       involvedAccounts: ['Joint', 'Splitwise'],
     });
   });
@@ -443,9 +459,7 @@ describe('joint accounts', () => {
     const id = await saveTransaction(db, uid, household(2000));
     await saveTransaction(db, uid, expense({ id, amount: 2000 }));
 
-    const stored = (
-      await getDoc(doc(db, 'users', uid, 'transactions', id))
-    ).data();
+    const stored = await storedTx(id);
     expect(stored).not.toHaveProperty('myShare');
     expect(await balanceOf('Joint')).toBe(0);
     expect(await balanceOf('HDFC')).toBe(-1000);
@@ -460,5 +474,114 @@ describe('joint accounts', () => {
     await deleteTransactions(db, uid, [id]);
 
     expect((await monthly('2026-01')).totalExpense).toBe(0);
+  });
+});
+
+describe('money in whole paise', () => {
+  it('keeps running totals exact where rupee decimals would drift', async () => {
+    // 0.1 + 0.2 !== 0.3 in floating point; in paise it is 10 + 20 = 30.
+    await saveTransaction(db, uid, expense({ amount: 0.1 }));
+    await saveTransaction(db, uid, expense({ amount: 0.2 }));
+
+    expect(await balanceOf('HDFC')).toBe(999.7);
+    expect((await monthly('2026-01')).totalExpense).toBe(0.3);
+  });
+
+  it('stores every money field as an integer', async () => {
+    const id = await saveTransaction(
+      db,
+      uid,
+      expense({ amount: 320.55, splitAmount: 100.25 })
+    );
+    const stored = await storedTx(id);
+    expect(stored.amountPaise).toBe(32055);
+    expect(stored.splitAmountPaise).toBe(10025);
+  });
+});
+
+describe('accounts by id', () => {
+  it('keeps balances right after an account is renamed', async () => {
+    const id = await saveTransaction(db, uid, expense());
+    await saveAccount(db, uid, {
+      id: ids.HDFC,
+      name: 'HDFC Savings',
+      type: 'Bank',
+    });
+    await deleteTransactions(db, uid, [id]);
+
+    expect(await balanceOf('HDFC')).toBe(1000);
+  });
+
+  it('copies a rename onto existing transactions, including the account filter', async () => {
+    const a = await saveTransaction(db, uid, expense({ splitAmount: 20 }));
+    const b = await saveTransaction(db, uid, {
+      type: 'Transfer',
+      amount: 50,
+      category: 'Move',
+      source: 'Amex',
+      destination: 'HDFC',
+      date: jan5,
+    });
+    const untouched = await saveTransaction(
+      db,
+      uid,
+      expense({ source: 'Amex' })
+    );
+    await saveAccount(db, uid, {
+      id: ids.HDFC,
+      name: 'HDFC Savings',
+      type: 'Bank',
+    });
+
+    expect(await storedTx(a)).toMatchObject({
+      source: 'HDFC Savings',
+      involvedAccounts: ['HDFC Savings', 'Splitwise'],
+    });
+    expect(await storedTx(b)).toMatchObject({
+      source: 'Amex',
+      destination: 'HDFC Savings',
+      involvedAccounts: ['Amex', 'HDFC Savings'],
+    });
+    expect((await storedTx(untouched)).involvedAccounts).toEqual(['Amex']);
+  });
+
+  it('renames the Splitwise account on transactions that only split into it', async () => {
+    const id = await saveTransaction(db, uid, expense({ splitAmount: 20 }));
+    await saveAccount(db, uid, {
+      id: ids.Splitwise,
+      name: 'SW',
+      type: 'Splitwise',
+    });
+
+    expect((await storedTx(id)).involvedAccounts).toEqual(['HDFC', 'SW']);
+  });
+
+  it('creates accounts with a paise balance and, for joint accounts, myShare', async () => {
+    const id = await saveAccount(db, uid, {
+      name: 'Trip',
+      type: 'Wallet',
+      balance: 1234.5,
+      myShare: 0.5,
+    });
+    const stored = (await getDoc(doc(db, 'users', uid, 'accounts', id))).data();
+    expect(stored).toEqual({
+      name: 'Trip',
+      type: 'Wallet',
+      balancePaise: 123450,
+      myShare: 0.5,
+    });
+  });
+});
+
+describe('analytics dates', () => {
+  it('files a late-night transaction under its India date', async () => {
+    // 23:30 IST on 31 Jan is 18:00 UTC.
+    await saveTransaction(
+      db,
+      uid,
+      expense({ date: new Date('2026-01-31T18:00:00Z') })
+    );
+    expect((await daily('2026-01-31')).totalExpense).toBe(100);
+    expect((await monthly('2026-01')).totalExpense).toBe(100);
   });
 });

@@ -29,7 +29,7 @@
           "order": "DESCENDING"
         },
         {
-          "fieldPath": "splitAmount",
+          "fieldPath": "splitAmountPaise",
           "order": "DESCENDING"
         },
         {
@@ -47,7 +47,7 @@
           "arrayConfig": "CONTAINS"
         },
         {
-          "fieldPath": "amount",
+          "fieldPath": "amountPaise",
           "order": "DESCENDING"
         },
         {
@@ -105,7 +105,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "amount",
+          "fieldPath": "amountPaise",
           "order": "DESCENDING"
         },
         {
@@ -163,7 +163,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "amount",
+          "fieldPath": "amountPaise",
           "order": "DESCENDING"
         },
         {
@@ -184,6 +184,26 @@
           "fieldPath": "date",
           "order": "DESCENDING"
         },
+        {
+          "fieldPath": "__name__",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "dailyPaise",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "__name__",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "monthlyPaise",
+      "queryScope": "COLLECTION",
+      "fields": [
         {
           "fieldPath": "__name__",
           "order": "DESCENDING"

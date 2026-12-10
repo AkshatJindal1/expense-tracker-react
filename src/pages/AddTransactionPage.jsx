@@ -9,7 +9,9 @@ import {
   PARTNER,
   computeSplitwiseAmount,
   isJointAccount,
+  roundMoney,
 } from '../lib/transactions.js';
+import { useAppData } from '../context/appData.js';
 
 const TOP_N = 5;
 
@@ -42,15 +44,13 @@ function buildOrderedItems(allItems, topKeys) {
   ];
 }
 
-export const AddTransactionPage = ({
-  onBack,
-  onSave,
-  onDelete,
-  accounts,
-  categories,
-  transactions = [],
-  openSelectionSheet,
-}) => {
+export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
+  const {
+    accounts,
+    categories,
+    recentTransactions: transactions,
+    openSelectionSheet,
+  } = useAppData();
   const location = useLocation();
   const initialData = location.state?.initialData;
   const isEditing = !!initialData;
@@ -225,14 +225,16 @@ export const AddTransactionPage = ({
   const hasJointAccount = accounts.some(isJointAccount);
   const splitwisePreview =
     txType === 'Transfer'
-      ? computeSplitwiseAmount(
-          {
-            type: txType,
-            amount: parseFloat(amount) || 0,
-            source,
-            destination,
-          },
-          accounts
+      ? roundMoney(
+          computeSplitwiseAmount(
+            {
+              type: txType,
+              amount: parseFloat(amount) || 0,
+              source,
+              destination,
+            },
+            accounts
+          )
         )
       : 0;
 

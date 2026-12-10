@@ -1,13 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { AccountCard } from '../components/AccountCard';
+import { useAppData } from '../context/appData.js';
 
-export const AccountsPage = ({
-  accounts,
-  onBack,
-  onAddNew,
-  onEdit,
-  onDelete,
-}) => {
+export const AccountsPage = ({ onBack, onAddNew, onEdit, onDelete }) => {
+  const { accounts } = useAppData();
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
 

@@ -18,14 +18,37 @@ service cloud.firestore {
       return isAllowedUser() && request.auth.uid == userId;
     }
 
-    // Transactions, accounts and categories.
-    match /users/{userId}/{document=**} {
+    // Money is stored as whole paise in *Paise fields (src/lib/money.js).
+    // Writes that still use the old rupee fields come from an outdated copy
+    // of the app; rejecting them keeps it from corrupting paise data.
+    function hasNoLegacyMoney() {
+      return !request.resource.data.keys().hasAny(
+        ['amount', 'splitAmount', 'splitwiseAmount', 'balance', 'isShared']);
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && hasNoLegacyMoney()
+        && request.resource.data.amountPaise is int;
+    }
+
+    match /users/{userId}/accounts/{accountId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && hasNoLegacyMoney()
+        && request.resource.data.balancePaise is int;
+    }
+
+    match /users/{userId}/categories/{categoryId} {
       allow read, write: if isOwner(userId);
     }
 
-    // Monthly and daily analytics.
-    match /analytics/{userId}/{document=**} {
-      allow read, write: if isOwner(userId);
+    // Analytics: monthlyPaise/dailyPaise are live; the pre-paise monthly/daily
+    // collections are kept read-only as a backup.
+    match /analytics/{userId}/{kind}/{docId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && kind in ['monthlyPaise', 'dailyPaise'];
     }
   }
 }

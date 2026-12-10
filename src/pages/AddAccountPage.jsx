@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAppData } from '../context/appData.js';
 
-export const AddAccountPage = ({
-  onSave,
-  onBack,
-  onDelete,
-  openSelectionSheet,
-}) => {
+export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
+  const { openSelectionSheet } = useAppData();
   const location = useLocation();
   const initialData = location.state?.initialData;
   const isEditing = !!initialData;

@@ -1,0 +1,28 @@
+// Data and helpers every page can use, provided by App.jsx, instead of
+// passing them down as props. Page-specific callbacks (onSave, onBack, ...)
+// stay props.
+import { createContext, useContext } from 'react';
+
+/**
+ * @typedef {import('../lib/types.js').Account} Account
+ * @typedef {import('../lib/types.js').Transaction} Transaction
+ *
+ * @typedef {object} AppData
+ * @property {import('firebase/auth').User} user
+ * @property {Account[]} accounts  all accounts, sorted by name (rupees)
+ * @property {{id: string, name: string, transactionType: string}[]} categories
+ * @property {Transaction[]} recentTransactions  the 10 most recent (rupees)
+ * @property {(message: string) => void} showError
+ * @property {(title: string, items: any[], currentValue: any,
+ *   onSelect: (value: any) => void) => void} openSelectionSheet
+ */
+
+/** @type {import('react').Context<AppData | null>} */
+export const AppDataContext = createContext(null);
+
+/** @returns {AppData} */
+export const useAppData = () => {
+  const context = useContext(AppDataContext);
+  if (!context) throw new Error('useAppData must be used inside App');
+  return context;
+};

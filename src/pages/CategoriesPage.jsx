@@ -1,13 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { CategoryCard } from '../components/CategoryCard';
+import { useAppData } from '../context/appData.js';
 
-export const CategoriesPage = ({
-  categories,
-  onBack,
-  onAddNew,
-  onEdit,
-  onDelete,
-}) => {
+export const CategoriesPage = ({ onBack, onAddNew, onEdit, onDelete }) => {
+  const { categories } = useAppData();
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
 

@@ -1,11 +1,15 @@
-// Firestore writes for transactions. Every create, edit and delete changes the
-// transaction document, account balances and analytics together, atomically.
+// Firestore writes for transactions and accounts. Every create, edit and
+// delete changes the transaction document, account balances and analytics
+// together, atomically. Callers pass rupees and account names; documents are
+// stored in whole paise with account ids (see money.js).
 import {
   collection,
   doc,
   getDocs,
   increment,
+  query,
   runTransaction,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -15,25 +19,43 @@ import {
   computeSplitwiseAmount,
   computeTransactionEffects,
 } from './transactions.js';
+import { DAILY_ANALYTICS, MONTHLY_ANALYTICS, toPaise } from './money.js';
+
+const BATCH_LIMIT = 400;
 
 /**
- * The document to store: the partner side becomes null, and the joint-account
- * fields (myShare, splitwiseAmount) are derived from the current accounts so
- * every caller gets the same rules. Personal transactions carry neither field.
+ * The document to store for a transaction entered in rupees with account
+ * names. The partner side becomes null; account ids are resolved; the
+ * joint-account fields (myShare, splitwiseAmountPaise) are derived from the
+ * current accounts so every caller gets the same rules.
  */
 export const prepareTransaction = (data, accounts) => {
+  const source = data.source === PARTNER ? null : (data.source ?? null);
+  const destination =
+    data.destination === PARTNER ? null : (data.destination ?? null);
+  const idOf = (name) =>
+    name == null ? null : (accounts.find((a) => a.name === name)?.id ?? null);
+
   const tx = {
-    ...data,
-    source: data.source === PARTNER ? null : data.source,
-    destination: data.destination === PARTNER ? null : data.destination,
+    type: data.type,
+    category: data.category,
+    source,
+    destination,
+    sourceId: idOf(source),
+    destinationId: idOf(destination),
+    date: data.date,
+    notes: data.notes ?? '',
+    amountPaise: toPaise(data.amount),
+    splitAmountPaise: toPaise(data.splitAmount),
   };
-  delete tx.myShare;
-  delete tx.splitwiseAmount;
   const myShare = computeMyShare(tx, accounts);
   if (myShare !== undefined) tx.myShare = myShare;
-  const splitwiseAmount = computeSplitwiseAmount(data, accounts);
-  if (splitwiseAmount !== 0) tx.splitwiseAmount = splitwiseAmount;
-  tx.involvedAccounts = computeInvolvedAccounts(tx);
+  const splitwisePaise = Math.round(
+    computeSplitwiseAmount({ ...data, amount: tx.amountPaise }, accounts)
+  );
+  if (splitwisePaise !== 0) tx.splitwiseAmountPaise = splitwisePaise;
+  const splitwiseName = accounts.find((a) => a.type === 'Splitwise')?.name;
+  tx.involvedAccounts = computeInvolvedAccounts(tx, splitwiseName);
   return tx;
 };
 
@@ -46,7 +68,7 @@ const toIncrements = (fields) =>
     ])
   );
 
-/** Current accounts, read fresh so name -> id resolution is up to date. */
+/** Current accounts as stored (balancePaise), read fresh before each write. */
 export const fetchAccounts = async (db, uid) => {
   const snap = await getDocs(collection(db, 'users', uid, 'accounts'));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -54,7 +76,8 @@ export const fetchAccounts = async (db, uid) => {
 
 /**
  * Adds the balance and analytics writes for applying (sign = 1) or reverting
- * (sign = -1) a transaction. `writer` is a WriteBatch or a Firestore Transaction.
+ * (sign = -1) a stored transaction. `writer` is a WriteBatch or a Firestore
+ * Transaction.
  */
 export const applyTransactionEffects = (
   writer,
@@ -68,23 +91,23 @@ export const applyTransactionEffects = (
     computeTransactionEffects(tx, sign, accounts);
   for (const { accountId, delta } of balanceDeltas) {
     writer.update(doc(db, 'users', uid, 'accounts', accountId), {
-      balance: increment(delta),
+      balancePaise: increment(delta),
     });
   }
   if (analytics) {
     const data = toIncrements(analytics);
-    writer.set(doc(db, 'analytics', uid, 'monthly', monthId), data, {
+    writer.set(doc(db, 'analytics', uid, MONTHLY_ANALYTICS, monthId), data, {
       merge: true,
     });
-    writer.set(doc(db, 'analytics', uid, 'daily', dayId), data, {
+    writer.set(doc(db, 'analytics', uid, DAILY_ANALYTICS, dayId), data, {
       merge: true,
     });
   }
 };
 
 /**
- * Creates the transaction, or updates it when `transactionData.id` is set.
- * Returns the transaction id.
+ * Creates the transaction, or replaces it when `transactionData.id` is set.
+ * Takes rupees and account names. Returns the transaction id.
  */
 export const saveTransaction = async (db, uid, transactionData) => {
   const { id, ...data } = transactionData;
@@ -128,4 +151,58 @@ export const deleteTransactions = async (db, uid, ids) => {
       applyTransactionEffects(t, db, uid, snap.data(), -1, accounts);
     });
   });
+};
+
+/**
+ * Creates an account (opening balance in rupees; myShare for a joint account)
+ * or updates its name/type. A rename is copied onto every transaction that
+ * shows the old name, so labels and account filters keep working; balances
+ * never depended on the name. Returns the account id.
+ */
+export const saveAccount = async (db, uid, accountData) => {
+  const { id, name, type, balance, myShare } = accountData;
+  const accountsRef = collection(db, 'users', uid, 'accounts');
+
+  if (!id) {
+    const ref = doc(accountsRef);
+    const data = { name, type, balancePaise: toPaise(balance) };
+    if (myShare !== undefined) data.myShare = myShare;
+    const batch = writeBatch(db);
+    batch.set(ref, data);
+    await batch.commit();
+    return ref.id;
+  }
+
+  const accounts = await fetchAccounts(db, uid);
+  const oldName = accounts.find((a) => a.id === id)?.name;
+  const writes = [[doc(accountsRef, id), { name, type }]];
+
+  if (oldName && oldName !== name) {
+    const txSnap = await getDocs(
+      query(
+        collection(db, 'users', uid, 'transactions'),
+        where('involvedAccounts', 'array-contains', oldName)
+      )
+    );
+    for (const d of txSnap.docs) {
+      const tx = d.data();
+      const changes = {
+        involvedAccounts: tx.involvedAccounts.map((n) =>
+          n === oldName ? name : n
+        ),
+      };
+      if (tx.sourceId === id) changes.source = name;
+      if (tx.destinationId === id) changes.destination = name;
+      writes.push([d.ref, changes]);
+    }
+  }
+
+  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const [ref, changes] of writes.slice(i, i + BATCH_LIMIT)) {
+      batch.update(ref, changes);
+    }
+    await batch.commit();
+  }
+  return id;
 };

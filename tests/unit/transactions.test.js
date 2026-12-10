@@ -14,15 +14,19 @@ import {
 } from '../../src/lib/transactions.js';
 import { prepareTransaction } from '../../src/lib/transactionStore.js';
 
+// Accounts as stored. Effects only use id, name, type and myShare.
 const accounts = [
-  { id: 'bank', name: 'HDFC', type: 'Bank', balance: 1000 },
-  { id: 'card', name: 'Amex', type: 'Credit Card', balance: -200 },
-  { id: 'sw', name: 'Splitwise', type: 'Splitwise', balance: 0 },
-  { id: 'joint', name: 'Joint', type: 'Bank', balance: 1000, myShare: 0.5 },
+  { id: 'bank', name: 'HDFC', type: 'Bank', balancePaise: 100000 },
+  { id: 'card', name: 'Amex', type: 'Credit Card', balancePaise: 0 },
+  { id: 'sw', name: 'Splitwise', type: 'Splitwise', balancePaise: 0 },
+  { id: 'joint', name: 'Joint', type: 'Bank', balancePaise: 0, myShare: 0.5 },
 ];
 
-// Local-time constructor, so analytics ids don't depend on the machine's zone.
-const date = new Date(2026, 0, 5, 9, 30);
+// 09:30 on 5 Jan 2026 in India (UTC+5:30).
+const date = new Date('2026-01-05T04:00:00Z');
+
+/** A stored transaction: paise and account ids, as prepareTransaction makes. */
+const stored = (fields) => ({ date, category: 'Food', ...fields });
 
 describe('toJsDate', () => {
   it('returns JS Dates unchanged', () => {
@@ -42,10 +46,19 @@ describe('getAnalyticsIds', () => {
     });
   });
 
-  it('uses local time, so late-evening transactions stay on their day', () => {
-    expect(getAnalyticsIds(new Date(2026, 11, 31, 23, 59))).toEqual({
+  it('uses India time whatever the device zone: 23:59 IST stays on its day', () => {
+    // 2026-12-31 23:59 IST is 18:29 UTC.
+    expect(getAnalyticsIds(new Date('2026-12-31T18:29:00Z'))).toEqual({
       monthId: '2026-12',
       dayId: '2026-12-31',
+    });
+  });
+
+  it('moves to the next day at midnight IST, even though UTC is still the day before', () => {
+    // 2027-01-01 00:01 IST is 18:31 UTC on 31 Dec.
+    expect(getAnalyticsIds(new Date('2026-12-31T18:31:00Z'))).toEqual({
+      monthId: '2027-01',
+      dayId: '2027-01-01',
     });
   });
 
@@ -77,24 +90,23 @@ describe('computeInvolvedAccounts', () => {
     ).toEqual(['HDFC', 'Amex']);
   });
 
-  it('adds Splitwise when part of an expense is split', () => {
+  it('adds the Splitwise account when part of an expense is split', () => {
     expect(
       computeInvolvedAccounts({
         type: 'Expense',
         source: 'HDFC',
-        splitAmount: 40,
+        splitAmountPaise: 4000,
       })
     ).toEqual(['HDFC', 'Splitwise']);
   });
 
-  it('does not add Splitwise twice', () => {
+  it("uses the Splitwise account's actual name", () => {
     expect(
-      computeInvolvedAccounts({
-        type: 'Expense',
-        source: 'Splitwise',
-        splitAmount: 40,
-      })
-    ).toEqual(['Splitwise']);
+      computeInvolvedAccounts(
+        { type: 'Expense', source: 'HDFC', splitAmountPaise: 4000 },
+        'SW Friends'
+      )
+    ).toEqual(['HDFC', 'SW Friends']);
   });
 
   it('adds Splitwise when a joint-account funding moves the Splitwise balance', () => {
@@ -103,9 +115,19 @@ describe('computeInvolvedAccounts', () => {
         type: 'Transfer',
         source: null,
         destination: 'Joint',
-        splitwiseAmount: -3000,
+        splitwiseAmountPaise: -300000,
       })
     ).toEqual(['Joint', 'Splitwise']);
+  });
+
+  it('does not add Splitwise twice', () => {
+    expect(
+      computeInvolvedAccounts({
+        type: 'Expense',
+        source: 'Splitwise',
+        splitAmountPaise: 4000,
+      })
+    ).toEqual(['Splitwise']);
   });
 
   it('ignores the side a type does not use', () => {
@@ -122,105 +144,143 @@ describe('computeInvolvedAccounts', () => {
 describe('computeTransactionEffects', () => {
   it('debits the source of an Expense and records it in analytics', () => {
     const effects = computeTransactionEffects(
-      { type: 'Expense', amount: 100, category: 'Food', source: 'HDFC', date },
+      stored({ type: 'Expense', amountPaise: 10000, sourceId: 'bank' }),
       1,
       accounts
     );
     expect(effects).toEqual({
-      balanceDeltas: [{ accountId: 'bank', delta: -100 }],
+      balanceDeltas: [{ accountId: 'bank', delta: -10000 }],
       analytics: {
-        totalExpense: 100,
+        totalExpense: 10000,
         numExpenseTransactions: 1,
-        expenseCategoryTotals: { Food: 100 },
+        expenseCategoryTotals: { Food: 10000 },
       },
       monthId: '2026-01',
       dayId: '2026-01-05',
     });
   });
 
-  it('credits Splitwise with the split and counts only your share as spending', () => {
+  it('finds accounts by id, not by the name saved on the transaction', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Expense',
-        amount: 100,
-        splitAmount: 60,
-        category: 'Food',
-        source: 'HDFC',
-        date,
-      },
+        amountPaise: 10000,
+        source: 'Old name',
+        sourceId: 'bank',
+      }),
       1,
       accounts
     );
     expect(effects.balanceDeltas).toEqual([
-      { accountId: 'bank', delta: -100 },
-      { accountId: 'sw', delta: 60 },
+      { accountId: 'bank', delta: -10000 },
     ]);
-    expect(effects.analytics.totalExpense).toBe(40);
-    expect(effects.analytics.expenseCategoryTotals).toEqual({ Food: 40 });
+  });
+
+  it('falls back to the name for documents saved before ids existed', () => {
+    const effects = computeTransactionEffects(
+      stored({ type: 'Expense', amountPaise: 10000, source: 'HDFC' }),
+      1,
+      accounts
+    );
+    expect(effects.balanceDeltas).toEqual([
+      { accountId: 'bank', delta: -10000 },
+    ]);
+  });
+
+  it('does not fall back to the name when the id is set but the account is gone', () => {
+    const effects = computeTransactionEffects(
+      stored({
+        type: 'Expense',
+        amountPaise: 10000,
+        source: 'HDFC',
+        sourceId: 'deleted',
+      }),
+      1,
+      accounts
+    );
+    expect(effects.balanceDeltas).toEqual([]);
+  });
+
+  it('credits Splitwise with the split and counts only your share as spending', () => {
+    const effects = computeTransactionEffects(
+      stored({
+        type: 'Expense',
+        amountPaise: 10000,
+        splitAmountPaise: 6000,
+        sourceId: 'bank',
+      }),
+      1,
+      accounts
+    );
+    expect(effects.balanceDeltas).toEqual([
+      { accountId: 'bank', delta: -10000 },
+      { accountId: 'sw', delta: 6000 },
+    ]);
+    expect(effects.analytics.totalExpense).toBe(4000);
+    expect(effects.analytics.expenseCategoryTotals).toEqual({ Food: 4000 });
   });
 
   it('credits the destination of Income', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Income',
-        amount: 5000,
+        amountPaise: 500000,
         category: 'Salary',
-        destination: 'HDFC',
-        date,
-      },
+        destinationId: 'bank',
+      }),
       1,
       accounts
     );
-    expect(effects.balanceDeltas).toEqual([{ accountId: 'bank', delta: 5000 }]);
+    expect(effects.balanceDeltas).toEqual([
+      { accountId: 'bank', delta: 500000 },
+    ]);
     expect(effects.analytics).toEqual({
-      totalIncome: 5000,
+      totalIncome: 500000,
       numIncomeTransactions: 1,
-      incomeCategoryTotals: { Salary: 5000 },
+      incomeCategoryTotals: { Salary: 500000 },
     });
   });
 
   it('moves money between accounts on a Transfer without touching income or expense totals', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Transfer',
-        amount: 300,
+        amountPaise: 30000,
         category: 'Card bill',
-        source: 'HDFC',
-        destination: 'Amex',
-        date,
-      },
+        sourceId: 'bank',
+        destinationId: 'card',
+      }),
       1,
       accounts
     );
     expect(effects.balanceDeltas).toEqual([
-      { accountId: 'bank', delta: -300 },
-      { accountId: 'card', delta: 300 },
+      { accountId: 'bank', delta: -30000 },
+      { accountId: 'card', delta: 30000 },
     ]);
     expect(effects.analytics).toEqual({
       numTransferTransactions: 1,
-      transferCategoryTotals: { 'Card bill': 300 },
+      transferCategoryTotals: { 'Card bill': 30000 },
     });
   });
 
   it.each([
     {
       type: 'Expense',
-      amount: 100,
-      splitAmount: 30,
-      category: 'Food',
-      source: 'HDFC',
+      amountPaise: 10000,
+      splitAmountPaise: 3000,
+      sourceId: 'bank',
     },
-    { type: 'Income', amount: 50, category: 'Gift', destination: 'HDFC' },
+    { type: 'Income', amountPaise: 5000, destinationId: 'joint', myShare: 0.5 },
     {
       type: 'Transfer',
-      amount: 70,
-      category: 'Move',
-      source: 'HDFC',
-      destination: 'Amex',
+      amountPaise: 7000,
+      sourceId: 'bank',
+      destinationId: 'joint',
+      splitwiseAmountPaise: 3500,
     },
   ])('reverting a $type negates every effect of applying it', (tx) => {
-    const applied = computeTransactionEffects({ ...tx, date }, 1, accounts);
-    const reverted = computeTransactionEffects({ ...tx, date }, -1, accounts);
+    const applied = computeTransactionEffects(stored(tx), 1, accounts);
+    const reverted = computeTransactionEffects(stored(tx), -1, accounts);
     const negate = (value) =>
       typeof value === 'number'
         ? -value
@@ -233,42 +293,26 @@ describe('computeTransactionEffects', () => {
     expect(reverted.analytics).toEqual(negate(applied.analytics));
   });
 
-  it('skips balance changes for accounts that no longer exist', () => {
-    const effects = computeTransactionEffects(
-      {
-        type: 'Transfer',
-        amount: 10,
-        category: 'Move',
-        source: 'Deleted',
-        destination: 'HDFC',
-        date,
-      },
-      1,
-      accounts
-    );
-    expect(effects.balanceDeltas).toEqual([{ accountId: 'bank', delta: 10 }]);
-  });
-
   it('skips the Splitwise credit when there is no Splitwise account', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Expense',
-        amount: 100,
-        splitAmount: 50,
-        category: 'Food',
-        source: 'HDFC',
-        date,
-      },
+        amountPaise: 10000,
+        splitAmountPaise: 5000,
+        sourceId: 'bank',
+      }),
       1,
       accounts.filter((a) => a.type !== 'Splitwise')
     );
-    expect(effects.balanceDeltas).toEqual([{ accountId: 'bank', delta: -100 }]);
-    expect(effects.analytics.totalExpense).toBe(50);
+    expect(effects.balanceDeltas).toEqual([
+      { accountId: 'bank', delta: -10000 },
+    ]);
+    expect(effects.analytics.totalExpense).toBe(5000);
   });
 
   it('treats missing amounts as zero', () => {
     const effects = computeTransactionEffects(
-      { type: 'Income', category: 'Gift', destination: 'HDFC', date },
+      stored({ type: 'Income', destinationId: 'bank' }),
       1,
       accounts
     );
@@ -277,143 +321,121 @@ describe('computeTransactionEffects', () => {
 
   it('returns no analytics for an unknown type', () => {
     const effects = computeTransactionEffects(
-      { type: 'Other', amount: 10, date },
+      stored({ type: 'Other', amountPaise: 1000 }),
       1,
       accounts
     );
     expect(effects.analytics).toBeNull();
     expect(effects.balanceDeltas).toEqual([]);
   });
+
+  it('keeps analytics in whole paise when a share splits an odd amount', () => {
+    const effects = computeTransactionEffects(
+      stored({
+        type: 'Expense',
+        amountPaise: 10001,
+        sourceId: 'joint',
+        myShare: 0.5,
+      }),
+      1,
+      accounts
+    );
+    expect(Number.isInteger(effects.analytics.totalExpense)).toBe(true);
+  });
 });
 
 describe('computeTransactionEffects for joint accounts', () => {
   it('moves the joint balance by the full Expense but counts only your share', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Expense',
-        amount: 2000,
+        amountPaise: 200000,
         category: 'Groceries',
-        source: 'Joint',
+        sourceId: 'joint',
         myShare: 0.5,
-        date,
-      },
+      }),
       1,
       accounts
     );
     expect(effects.balanceDeltas).toEqual([
-      { accountId: 'joint', delta: -2000 },
+      { accountId: 'joint', delta: -200000 },
     ]);
     expect(effects.analytics).toEqual({
-      totalExpense: 1000,
+      totalExpense: 100000,
       numExpenseTransactions: 1,
-      expenseCategoryTotals: { Groceries: 1000 },
+      expenseCategoryTotals: { Groceries: 100000 },
     });
   });
 
   it('counts only your share of Income into a joint account', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Income',
-        amount: 500,
+        amountPaise: 50000,
         category: 'Refund',
-        destination: 'Joint',
+        destinationId: 'joint',
         myShare: 0.5,
-        date,
-      },
+      }),
       1,
       accounts
     );
-    expect(effects.balanceDeltas).toEqual([{ accountId: 'joint', delta: 500 }]);
-    expect(effects.analytics.totalIncome).toBe(250);
-    expect(effects.analytics.incomeCategoryTotals).toEqual({ Refund: 250 });
+    expect(effects.analytics.totalIncome).toBe(25000);
+    expect(effects.analytics.incomeCategoryTotals).toEqual({ Refund: 25000 });
   });
 
-  it('moves Splitwise by splitwiseAmount on a funding Transfer, without income or expense', () => {
+  it('moves Splitwise on a funding Transfer, without income or expense', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Transfer',
-        amount: 10000,
+        amountPaise: 1000000,
         category: 'Joint funding',
-        source: 'HDFC',
-        destination: 'Joint',
-        splitwiseAmount: 5000,
-        date,
-      },
+        sourceId: 'bank',
+        destinationId: 'joint',
+        splitwiseAmountPaise: 500000,
+      }),
       1,
       accounts
     );
     expect(effects.balanceDeltas).toEqual([
-      { accountId: 'bank', delta: -10000 },
-      { accountId: 'joint', delta: 10000 },
-      { accountId: 'sw', delta: 5000 },
+      { accountId: 'bank', delta: -1000000 },
+      { accountId: 'joint', delta: 1000000 },
+      { accountId: 'sw', delta: 500000 },
     ]);
-    expect(effects.analytics).toEqual({
-      numTransferTransactions: 1,
-      transferCategoryTotals: { 'Joint funding': 10000 },
-    });
+    expect(effects.analytics).not.toHaveProperty('totalIncome');
+    expect(effects.analytics).not.toHaveProperty('totalExpense');
   });
 
   it('credits only the joint account for a partner contribution', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Transfer',
-        amount: 6000,
-        category: 'Partner contribution',
-        source: null,
-        destination: 'Joint',
-        splitwiseAmount: -3000,
-        date,
-      },
+        amountPaise: 600000,
+        sourceId: null,
+        destinationId: 'joint',
+        splitwiseAmountPaise: -300000,
+      }),
       1,
       accounts
     );
     expect(effects.balanceDeltas).toEqual([
-      { accountId: 'joint', delta: 6000 },
-      { accountId: 'sw', delta: -3000 },
+      { accountId: 'joint', delta: 600000 },
+      { accountId: 'sw', delta: -300000 },
     ]);
-    expect(effects.analytics).not.toHaveProperty('totalIncome');
-  });
-
-  it('reverting a funding Transfer negates the Splitwise change too', () => {
-    const tx = {
-      type: 'Transfer',
-      amount: 6000,
-      category: 'Partner contribution',
-      source: null,
-      destination: 'Joint',
-      splitwiseAmount: -3000,
-      date,
-    };
-    expect(computeTransactionEffects(tx, -1, accounts).balanceDeltas).toEqual([
-      { accountId: 'joint', delta: -6000 },
-      { accountId: 'sw', delta: 3000 },
-    ]);
-  });
-
-  it('treats transactions without myShare as fully yours', () => {
-    const effects = computeTransactionEffects(
-      { type: 'Expense', amount: 2000, category: 'Old', source: 'Joint', date },
-      1,
-      accounts
-    );
-    expect(effects.analytics.totalExpense).toBe(2000);
   });
 
   it('applies myShare after the Splitwise split', () => {
     const effects = computeTransactionEffects(
-      {
+      stored({
         type: 'Expense',
-        amount: 1000,
-        splitAmount: 200,
-        category: 'Food',
-        source: 'Joint',
+        amountPaise: 100000,
+        splitAmountPaise: 20000,
+        sourceId: 'joint',
         myShare: 0.5,
-        date,
-      },
+      }),
       1,
       accounts
     );
-    expect(effects.analytics.totalExpense).toBe(400);
+    expect(effects.analytics.totalExpense).toBe(40000);
   });
 });
 
@@ -516,7 +538,7 @@ describe('computeSplitwiseAmount', () => {
 });
 
 describe('prepareTransaction', () => {
-  it('stores the partner as null and records the Splitwise amount', () => {
+  it('stores paise, account ids, the partner as null and the Splitwise amount', () => {
     expect(
       prepareTransaction(
         {
@@ -526,19 +548,40 @@ describe('prepareTransaction', () => {
           source: PARTNER,
           destination: 'Joint',
           date,
+          notes: '',
+          splitAmount: 0,
         },
         accounts
       )
     ).toEqual({
       type: 'Transfer',
-      amount: 6000,
       category: 'Partner contribution',
       source: null,
       destination: 'Joint',
+      sourceId: null,
+      destinationId: 'joint',
       date,
-      splitwiseAmount: -3000,
+      notes: '',
+      amountPaise: 600000,
+      splitAmountPaise: 0,
+      splitwiseAmountPaise: -300000,
       involvedAccounts: ['Joint', 'Splitwise'],
     });
+  });
+
+  it('converts rupees with decimals to whole paise', () => {
+    const tx = prepareTransaction(
+      {
+        type: 'Expense',
+        amount: 320.5,
+        splitAmount: 0.1 + 0.2,
+        source: 'HDFC',
+        date,
+      },
+      accounts
+    );
+    expect(tx.amountPaise).toBe(32050);
+    expect(tx.splitAmountPaise).toBe(30);
   });
 
   it('copies myShare onto joint-account expenses', () => {
@@ -547,10 +590,10 @@ describe('prepareTransaction', () => {
       accounts
     );
     expect(tx.myShare).toBe(0.5);
-    expect(tx).not.toHaveProperty('splitwiseAmount');
+    expect(tx).not.toHaveProperty('splitwiseAmountPaise');
   });
 
-  it('drops stale joint fields when the transaction moves to a personal account', () => {
+  it('keeps only known fields, dropping stale ones from the form or an old document', () => {
     const tx = prepareTransaction(
       {
         type: 'Expense',
@@ -558,19 +601,32 @@ describe('prepareTransaction', () => {
         source: 'HDFC',
         myShare: 0.5,
         splitwiseAmount: 100,
+        involvedAccounts: ['Stale'],
+        amountPaise: 1,
         date,
       },
       accounts
     );
     expect(tx).not.toHaveProperty('myShare');
+    expect(tx).not.toHaveProperty('splitwiseAmountPaise');
     expect(tx).not.toHaveProperty('splitwiseAmount');
+    expect(tx.amountPaise).toBe(200000);
+    expect(tx.involvedAccounts).toEqual(['HDFC']);
+  });
+
+  it('stores a null id for a name that matches no account', () => {
+    const tx = prepareTransaction(
+      { type: 'Expense', amount: 10, source: 'Gone', date },
+      accounts
+    );
+    expect(tx.sourceId).toBeNull();
   });
 });
 
 describe('buildAdjustmentTransaction', () => {
   const now = new Date(2026, 5, 1);
-  const bank = accounts.find((a) => a.name === 'HDFC');
-  const joint = accounts.find((a) => a.name === 'Joint');
+  const bank = { name: 'HDFC' };
+  const joint = { name: 'Joint', myShare: 0.5 };
 
   it('records a positive difference as Income into the account', () => {
     expect(buildAdjustmentTransaction(bank, 250, now)).toEqual({

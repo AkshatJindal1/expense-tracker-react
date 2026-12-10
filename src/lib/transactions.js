@@ -7,16 +7,31 @@ export const TRANSACTION_TYPES = ['Expense', 'Income', 'Transfer'];
 export const toJsDate = (date) =>
   date && typeof date.toDate === 'function' ? date.toDate() : date;
 
-/** Analytics document ids for a date, in local time: YYYY-MM and YYYY-MM-DD. */
+/**
+ * Analytics are bucketed by the calendar day in this time zone, whatever the
+ * device's zone, so a transaction entered while travelling lands on the
+ * same day it would at home.
+ */
+export const APP_TIME_ZONE = 'Asia/Kolkata';
+
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Analytics document ids for a date in APP_TIME_ZONE: YYYY-MM and YYYY-MM-DD. */
 export const getAnalyticsIds = (date) => {
-  const d = toJsDate(date);
-  const monthId = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const dayId = `${monthId}-${String(d.getDate()).padStart(2, '0')}`;
-  return { monthId, dayId };
+  const dayId = dayFormatter.format(toJsDate(date)); // en-CA gives YYYY-MM-DD
+  return { monthId: dayId.slice(0, 7), dayId };
 };
 
-/** Account names a transaction touches; used to filter transactions by account. */
-export const computeInvolvedAccounts = (tx) => {
+/**
+ * Account names a stored transaction touches; used to filter transactions by
+ * account. `splitwiseName` is the name of the user's Splitwise account.
+ */
+export const computeInvolvedAccounts = (tx, splitwiseName = 'Splitwise') => {
   const involved = [];
   if (tx.type === 'Expense' && tx.source) involved.push(tx.source);
   if (tx.type === 'Income' && tx.destination) involved.push(tx.destination);
@@ -25,34 +40,39 @@ export const computeInvolvedAccounts = (tx) => {
     if (tx.destination) involved.push(tx.destination);
   }
   const touchesSplitwise =
-    (tx.splitAmount || 0) > 0 || (tx.splitwiseAmount || 0) !== 0;
-  if (touchesSplitwise && !involved.includes('Splitwise')) {
-    involved.push('Splitwise');
+    (tx.splitAmountPaise || 0) > 0 || (tx.splitwiseAmountPaise || 0) !== 0;
+  if (touchesSplitwise && !involved.includes(splitwiseName)) {
+    involved.push(splitwiseName);
   }
   return involved;
 };
 
 /**
- * Works out how a transaction changes account balances and analytics.
- * sign = 1 applies the transaction, sign = -1 reverts it.
- * Accounts are matched by name; the Splitwise account by type.
+ * Works out how a stored transaction changes account balances and analytics.
+ * sign = 1 applies the transaction, sign = -1 reverts it. All money is in
+ * whole paise. Accounts are matched by sourceId/destinationId (by name only
+ * for documents saved before ids existed); the Splitwise account by type.
  *
  * Balances always move by the full amount. Analytics count only the user's
  * part: minus any Splitwise split, times `tx.myShare` for joint accounts.
- * `tx.splitwiseAmount` (joint-account funding) moves the Splitwise balance.
+ * `tx.splitwiseAmountPaise` (joint-account funding) moves Splitwise.
  *
- * Returns plain numbers:
+ * Returns whole-paise numbers:
  *   balanceDeltas: [{ accountId, delta }]
  *   analytics: fields to add to both the monthly and the daily analytics doc
  *   monthId, dayId: which analytics docs to change
  */
 export const computeTransactionEffects = (tx, sign, accounts) => {
-  const amount = tx.amount || 0;
-  const splitAmount = tx.splitAmount || 0;
-  const splitwiseAmount = tx.splitwiseAmount || 0;
+  const amount = tx.amountPaise || 0;
+  const splitAmount = tx.splitAmountPaise || 0;
+  const splitwiseAmount = tx.splitwiseAmountPaise || 0;
   const share = tx.myShare ?? 1;
-  const source = accounts.find((a) => a.name === tx.source);
-  const destination = accounts.find((a) => a.name === tx.destination);
+  const find = (id, name) =>
+    id !== undefined
+      ? accounts.find((a) => a.id === id)
+      : accounts.find((a) => a.name === name);
+  const source = find(tx.sourceId, tx.source);
+  const destination = find(tx.destinationId, tx.destination);
   const splitwise = accounts.find((a) => a.type === 'Splitwise');
   const balanceDeltas = [];
   const addDelta = (account, delta) => {
@@ -61,7 +81,7 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
 
   let analytics = null;
   if (tx.type === 'Expense') {
-    const expenseAmount = roundMoney((amount - splitAmount) * share);
+    const expenseAmount = Math.round((amount - splitAmount) * share);
     addDelta(source, -sign * amount);
     if (splitAmount > 0) addDelta(splitwise, sign * splitAmount);
     analytics = {
@@ -70,7 +90,7 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
       expenseCategoryTotals: { [tx.category]: sign * expenseAmount },
     };
   } else if (tx.type === 'Income') {
-    const incomeAmount = roundMoney(amount * share);
+    const incomeAmount = Math.round(amount * share);
     addDelta(destination, sign * amount);
     analytics = {
       totalIncome: sign * incomeAmount,
@@ -150,7 +170,8 @@ export const computeMyShare = (tx, accounts) => {
 
 /**
  * What a Transfer adds to the Splitwise balance (positive: partner owes the
- * user). A Transfer side that is null or PARTNER is the partner's own money.
+ * user), in the unit of `tx.amount`, unrounded: callers round to their unit.
+ * Sides are account names; null or PARTNER is the partner's own money.
  *   You -> Joint:     + amount * (1 - myShare)   partner owes you their part
  *   Partner -> Joint: - amount * myShare         you owe partner your part
  *   Joint -> You:     - amount * (1 - myShare)   you took partner's part
@@ -178,7 +199,7 @@ export const computeSplitwiseAmount = (tx, accounts) => {
     const share = from.account.myShare;
     result = to.partner ? amount * share : -amount * (1 - share);
   }
-  return roundMoney(result) || 0; // avoid -0
+  return result || 0; // avoid -0
 };
 
 /** Rounds to paise so shares like 1/3 don't leave long fractions. */
