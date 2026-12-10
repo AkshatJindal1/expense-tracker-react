@@ -1,5 +1,5 @@
 import React from 'react';
-import { PARTNER } from '../lib/transactions.js';
+import { PARTNER, describeTransactionExtras } from '../lib/transactions.js';
 
 // It's good practice to define this map outside the component
 const accountTypeIcons = {
@@ -87,16 +87,19 @@ export const TransactionCard = ({
             currency: 'INR',
           })}
         </p>
-        {tx.splitAmount > 0 && (
-          <p className="font-bold text-xs text-gray-500 dark:text-gray-400">
-            (Split:{' '}
-            {tx.splitAmount.toLocaleString('en-IN', {
+        {describeTransactionExtras(tx).map(({ label, amount: value }) => (
+          <p
+            key={label}
+            className="font-bold text-xs text-gray-500 dark:text-gray-400"
+          >
+            ({label}:{' '}
+            {value.toLocaleString('en-IN', {
               style: 'currency',
               currency: 'INR',
             })}
             )
           </p>
-        )}
+        ))}
       </div>
     </div>
   );

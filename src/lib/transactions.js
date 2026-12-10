@@ -202,5 +202,35 @@ export const computeSplitwiseAmount = (tx, accounts) => {
   return result || 0; // avoid -0
 };
 
+/**
+ * Extra lines a transaction card shows under the amount, in rupees, for the
+ * rules that aren't visible from the amount alone. Takes a transaction as
+ * screens see it (rupees).
+ * @param {import('./types.js').Transaction} tx
+ * @returns {{ label: string, amount: number }[]}
+ */
+export const describeTransactionExtras = (tx) => {
+  const extras = [];
+  if ((tx.splitAmount || 0) > 0) {
+    extras.push({ label: 'Split', amount: tx.splitAmount });
+  }
+  if (
+    typeof tx.myShare === 'number' &&
+    tx.myShare < 1 &&
+    (tx.type === 'Expense' || tx.type === 'Income')
+  ) {
+    extras.push({
+      label: 'Your share',
+      amount: roundMoney(
+        ((tx.amount || 0) - (tx.splitAmount || 0)) * tx.myShare
+      ),
+    });
+  }
+  const owed = tx.splitwiseAmount || 0;
+  if (owed > 0) extras.push({ label: 'Partner owes you', amount: owed });
+  if (owed < 0) extras.push({ label: 'You owe partner', amount: -owed });
+  return extras;
+};
+
 /** Rounds to paise so shares like 1/3 don't leave long fractions. */
 export const roundMoney = (value) => Math.round(value * 100) / 100;

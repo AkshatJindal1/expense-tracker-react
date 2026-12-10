@@ -6,6 +6,7 @@ import {
   computeMyShare,
   computeSplitwiseAmount,
   computeTransactionEffects,
+  describeTransactionExtras,
   getAnalyticsIds,
   isJointAccount,
   myShareOfBalance,
@@ -658,5 +659,52 @@ describe('buildAdjustmentTransaction', () => {
       amount: 200,
       myShare: 0.5,
     });
+  });
+});
+
+describe('describeTransactionExtras', () => {
+  it('shows the Splitwise split, as before', () => {
+    expect(
+      describeTransactionExtras({
+        type: 'Expense',
+        amount: 100,
+        splitAmount: 60,
+      })
+    ).toEqual([{ label: 'Split', amount: 60 }]);
+  });
+
+  it('shows your share of a joint-account expense or income', () => {
+    expect(
+      describeTransactionExtras({ type: 'Expense', amount: 2000, myShare: 0.5 })
+    ).toEqual([{ label: 'Your share', amount: 1000 }]);
+    expect(
+      describeTransactionExtras({ type: 'Income', amount: 333, myShare: 1 / 3 })
+    ).toEqual([{ label: 'Your share', amount: 111 }]);
+  });
+
+  it('shows what a funding transfer recorded on Splitwise', () => {
+    expect(
+      describeTransactionExtras({
+        type: 'Transfer',
+        amount: 6000,
+        splitwiseAmount: -3000,
+      })
+    ).toEqual([{ label: 'You owe partner', amount: 3000 }]);
+    expect(
+      describeTransactionExtras({
+        type: 'Transfer',
+        amount: 10000,
+        splitwiseAmount: 5000,
+      })
+    ).toEqual([{ label: 'Partner owes you', amount: 5000 }]);
+  });
+
+  it('shows nothing extra for a plain personal transaction', () => {
+    expect(describeTransactionExtras({ type: 'Expense', amount: 100 })).toEqual(
+      []
+    );
+    expect(
+      describeTransactionExtras({ type: 'Transfer', amount: 100, myShare: 0.5 })
+    ).toEqual([]);
   });
 });
