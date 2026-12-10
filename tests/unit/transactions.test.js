@@ -11,6 +11,7 @@ import {
   formatDayHeading,
   monthStats,
   parseSharePercent,
+  dayRangeBounds,
   spendingAgainstAvailable,
   getAnalyticsIds,
   isJointAccount,
@@ -852,5 +853,21 @@ describe('parseSharePercent', () => {
     for (const bad of ['', ' ', 'abc', '0', '100', '-5', '120']) {
       expect(parseSharePercent(bad)).toHaveProperty('error');
     }
+  });
+});
+
+describe('dayRangeBounds', () => {
+  it('covers whole India calendar days', () => {
+    const { from, before } = dayRangeBounds('2026-12-01', '2026-12-10');
+    // 1 Dec 00:00 IST and 11 Dec 00:00 IST.
+    expect(from.toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(before.toISOString()).toBe('2026-12-10T18:30:00.000Z');
+    // A 1 Dec 02:00 IST transaction is inside.
+    expect(new Date('2026-12-01T02:00:00+05:30') >= from).toBe(true);
+  });
+
+  it('leaves an empty end open', () => {
+    expect(dayRangeBounds('', '')).toEqual({ from: null, before: null });
+    expect(dayRangeBounds('2026-12-01', '').before).toBeNull();
   });
 });

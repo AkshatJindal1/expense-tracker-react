@@ -1,4 +1,15 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
+import {
+  readSession,
+  useSessionState,
+  writeSession,
+} from '../hooks/useSessionState.js';
 import {
   collection,
   query,
@@ -12,6 +23,7 @@ import { TransactionCard } from '../components/TransactionCard';
 import { FilterChip, FilterSheet } from '../components/FilterSheet';
 import {
   EMPTY_FILTERS,
+  dayRangeBounds,
   formatDayHeading,
   getAnalyticsIds,
 } from '../lib/transactions.js';
@@ -31,14 +43,24 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
   const [hasMore, setHasMore] = useState(true);
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [sort, setSort] = useState({ by: 'date', order: 'desc' });
+  // Kept while the app is open, so they survive opening a transaction.
+  const [searchTerm, setSearchTerm] = useSessionState('history.search', '');
+  const [filters, setFilters] = useSessionState(
+    'history.filters',
+    EMPTY_FILTERS
+  );
+  const [sort, setSort] = useSessionState('history.sort', {
+    by: 'date',
+    order: 'desc',
+  });
+  // Where the list was when a transaction was opened: how many were loaded
+  // and the scroll position. Used once, by the first load after returning.
+  const restoreRef = useRef(readSession('history.position', null));
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   const buildQuery = useCallback(
-    (startAfterDoc = null) => {
+    (startAfterDoc = null, pageSize = PAGE_SIZE) => {
       const transactionsRef = collection(
         db,
         'users',
@@ -49,15 +71,13 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
       const sortField = sort.by === 'amount' ? 'amountPaise' : sort.by;
       let q = query(transactionsRef, orderBy(sortField, sort.order));
 
-      if (filters.startDate) {
-        q = query(q, where('date', '>=', new Date(filters.startDate)));
-      }
-      if (filters.endDate) {
-        // Add 1 day to end date to make it inclusive
-        const endDate = new Date(filters.endDate);
-        endDate.setDate(endDate.getDate() + 1);
-        q = query(q, where('date', '<', endDate));
-      }
+      // Whole India calendar days, end date included.
+      const { from, before } = dayRangeBounds(
+        filters.startDate,
+        filters.endDate
+      );
+      if (from) q = query(q, where('date', '>=', from));
+      if (before) q = query(q, where('date', '<', before));
       if (filters.type.length > 0) {
         q = query(q, where('type', 'in', filters.type));
       }
@@ -72,7 +92,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
         q = query(q, startAfter(startAfterDoc));
       }
 
-      q = query(q, limit(PAGE_SIZE));
+      q = query(q, limit(pageSize));
       return q;
     },
     [user.uid, sort, filters]
@@ -87,7 +107,10 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
         setLoadingMore(true);
       }
 
-      const q = buildQuery(loadMore ? lastVisible : null);
+      // Returning from a transaction: reload as many as were shown.
+      const restore = loadMore ? null : restoreRef.current;
+      const pageSize = Math.max(PAGE_SIZE, restore?.count || 0);
+      const q = buildQuery(loadMore ? lastVisible : null, pageSize);
 
       try {
         const documentSnapshots = await getDocs(q);
@@ -100,7 +123,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
           documentSnapshots.docs[documentSnapshots.docs.length - 1];
         setLastVisible(lastDoc);
 
-        if (documentSnapshots.docs.length < 25) {
+        if (documentSnapshots.docs.length < pageSize) {
           setHasMore(false);
         }
       } catch (error) {
@@ -117,8 +140,39 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
   );
 
   useEffect(() => {
+    // A new filter or sort starts at the top, unless we're coming back.
+    if (!restoreRef.current) window.scrollTo(0, 0);
     fetchTransactions();
   }, [filters, sort]);
+
+  // After the first load following a return, scroll back to where it was.
+  useEffect(() => {
+    if (loading || !restoreRef.current) return;
+    const { scrollY } = restoreRef.current;
+    restoreRef.current = null;
+    writeSession('history.position', null);
+    requestAnimationFrame(() => window.scrollTo(0, scrollY));
+  }, [loading]);
+
+  // Infinite scroll: load the next page as the end of the list comes near.
+  // A new observer is made after every load, and it reports straight away,
+  // so if the list still doesn't reach the end (e.g. a search hides most
+  // rows) the next page loads too.
+  const loadMoreRef = useRef(null);
+  const sentinelRef = useRef(null);
+  loadMoreRef.current = () => fetchTransactions(true);
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || loading || loadingMore || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) loadMoreRef.current();
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [loading, loadingMore, hasMore, transactions.length]);
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter(
@@ -182,6 +236,10 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
       else newIds.add(tx.id);
       setSelectedIds(newIds);
     } else {
+      writeSession('history.position', {
+        count: transactions.length,
+        scrollY: window.scrollY,
+      });
       onEdit(tx);
     }
   };
@@ -409,6 +467,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
                 </p>
               </div>
             )}
+            {hasMore && <div ref={sentinelRef} aria-hidden="true" />}
             {hasMore && (
               <div className="flex justify-center mt-6">
                 <button

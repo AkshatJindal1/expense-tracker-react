@@ -222,6 +222,27 @@ export const parseSharePercent = (percent) => {
   return { myShare: Math.round(value * 100) / 10000 };
 };
 
+// India has no daylight saving, so APP_TIME_ZONE is always UTC+05:30.
+const APP_UTC_OFFSET = '+05:30';
+
+/**
+ * The instants a range of APP_TIME_ZONE calendar days covers, for date
+ * filters: [start of first day, start of the day after the last day).
+ * Either end may be empty.
+ * @param {string} startDayId YYYY-MM-DD or ''
+ * @param {string} endDayId YYYY-MM-DD or ''
+ * @returns {{ from: Date|null, before: Date|null }}
+ */
+export const dayRangeBounds = (startDayId, endDayId) => {
+  const dayStart = (dayId) => new Date(`${dayId}T00:00:00${APP_UTC_OFFSET}`);
+  return {
+    from: startDayId ? dayStart(startDayId) : null,
+    before: endDayId
+      ? new Date(dayStart(endDayId).getTime() + 24 * 60 * 60 * 1000)
+      : null,
+  };
+};
+
 /** History filters with nothing selected. */
 export const EMPTY_FILTERS = Object.freeze({
   startDate: '',
