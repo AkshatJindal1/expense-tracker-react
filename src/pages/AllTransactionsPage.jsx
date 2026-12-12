@@ -40,6 +40,8 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
   const {
     user,
     allAccounts: accounts,
+    accountsById,
+    join,
     openSelectionSheet,
     showError,
   } = useAppData();
@@ -53,7 +55,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
   // Kept while the app is open, so they survive opening a transaction.
   const [searchTerm, setSearchTerm] = useSessionState('history.search', '');
   const [filters, setFilters] = useSessionState(
-    'history.filters',
+    'history.filters.v2', // v2: account ids, not names
     EMPTY_FILTERS
   );
   const [sort, setSort] = useSessionState('history.sort', {
@@ -91,7 +93,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
       if (filters.account.length > 0) {
         q = query(
           q,
-          where('involvedAccounts', 'array-contains-any', filters.account)
+          where('involvedAccountIds', 'array-contains-any', filters.account)
         );
       }
 
@@ -181,14 +183,17 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     return () => observer.disconnect();
   }, [loading, loadingMore, hasMore, transactions.length]);
 
+  // Names are joined in at display time, so a rename shows at once.
   const filteredTransactions = useMemo(() => {
-    return transactions.filter(
-      (tx) =>
-        !searchTerm ||
-        tx.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        tx.notes?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }, [transactions, searchTerm]);
+    return transactions
+      .map(join)
+      .filter(
+        (tx) =>
+          !searchTerm ||
+          tx.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          tx.notes?.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+  }, [transactions, join, searchTerm]);
 
   const getCurrentSortLabel = () => {
     if (sort.by === 'date' && sort.order === 'desc')
@@ -293,13 +298,13 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
       remove: () =>
         setFilters((f) => ({ ...f, type: f.type.filter((t) => t !== type) })),
     })),
-    ...filters.account.map((name) => ({
-      key: `account-${name}`,
-      label: name,
+    ...filters.account.map((id) => ({
+      key: `account-${id}`,
+      label: accountsById[id]?.name ?? 'Unknown account',
       remove: () =>
         setFilters((f) => ({
           ...f,
-          account: f.account.filter((a) => a !== name),
+          account: f.account.filter((a) => a !== id),
         })),
     })),
     ...(sort.by === 'date' && sort.order === 'desc'

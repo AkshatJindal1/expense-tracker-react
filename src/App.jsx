@@ -12,22 +12,26 @@ import {
   onSnapshot,
   query,
   orderBy,
-  addDoc,
-  deleteDoc,
-  doc,
-  updateDoc,
   limit,
 } from 'firebase/firestore';
 import {
   ARCHIVED_READ_ONLY,
+  deleteAccounts,
+  ensureAdjustmentCategories,
+  hideCategories,
   saveAccount,
+  saveCategory,
   saveTransaction,
   deleteTransactions,
   setAccountClosed,
 } from './lib/transactionStore.js';
 import { accountConverter, transactionConverter } from './lib/money.js';
 import { AppDataContext } from './context/appData.js';
-import { buildAdjustmentTransaction } from './lib/transactions.js';
+import {
+  buildAdjustmentTransaction,
+  indexById,
+  joinTransaction,
+} from './lib/transactions.js';
 
 // Component Imports
 import { LoginPage } from './pages/LoginPage.jsx';
@@ -61,7 +65,22 @@ function App() {
     () => allAccounts.filter((a) => !a.closed),
     [allAccounts]
   );
-  const [categories, setCategories] = useState([]);
+  const [allCategories, setAllCategories] = useState([]);
+  // Hidden categories (adjustments, deleted ones) only name old data.
+  const categories = useMemo(
+    () => allCategories.filter((c) => !c.hidden),
+    [allCategories]
+  );
+  // Transactions store ids; names are joined in from these.
+  const accountsById = useMemo(() => indexById(allAccounts), [allAccounts]);
+  const categoriesById = useMemo(
+    () => indexById(allCategories),
+    [allCategories]
+  );
+  const join = useCallback(
+    (tx) => joinTransaction(tx, accountsById, categoriesById),
+    [accountsById, categoriesById]
+  );
   const [sheetConfig, setSheetConfig] = useState({ isOpen: false });
   const [confirmationConfig, setConfirmationConfig] = useState({
     isOpen: false,
@@ -88,7 +107,7 @@ function App() {
     if (!user) {
       setTransactions([]);
       setAllAccounts([]);
-      setCategories([]);
+      setAllCategories([]);
       return;
     }
     const txQuery = query(
@@ -113,7 +132,9 @@ function App() {
     );
     const catQuery = query(collection(db, 'users', user.uid, 'categories'));
     const catUnsub = onSnapshot(catQuery, (snapshot) =>
-      setCategories(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })))
+      setAllCategories(
+        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+      )
     );
     return () => {
       txUnsub();
@@ -160,13 +181,21 @@ function App() {
     []
   );
 
+  const recentTransactions = useMemo(
+    () => transactions.map(join),
+    [transactions, join]
+  );
+
   const appData = useMemo(
     () => ({
       user,
       accounts,
       allAccounts,
+      accountsById,
       categories,
-      recentTransactions: transactions,
+      categoriesById,
+      join,
+      recentTransactions,
       showError,
       openSelectionSheet,
       showConfirmation,
@@ -175,8 +204,11 @@ function App() {
       user,
       accounts,
       allAccounts,
+      accountsById,
       categories,
-      transactions,
+      categoriesById,
+      join,
+      recentTransactions,
       showError,
       openSelectionSheet,
       showConfirmation,
@@ -219,32 +251,33 @@ function App() {
   };
 
   const performDeleteAccounts = async (ids) => {
-    // Splits are recorded on the Splitwise account; it can't be removed.
-    const splitwiseIds = new Set(
-      allAccounts.filter((a) => a.type === 'Splitwise').map((a) => a.id)
-    );
-    const promises = ids
-      .filter((id) => !splitwiseIds.has(id))
-      .map((id) => deleteDoc(doc(db, 'users', user.uid, 'accounts', id)));
-    await Promise.all(promises);
+    try {
+      await deleteAccounts(db, user.uid, ids);
+      return true;
+    } catch (error) {
+      console.error('Account delete failed: ', error);
+      showError(error.message || 'Failed to delete account.');
+      return false;
+    }
   };
 
   const handleSaveCategory = async (categoryData) => {
-    const { id, ...data } = categoryData;
-    const collectionRef = collection(db, 'users', user.uid, 'categories');
-    if (id) {
-      await updateDoc(doc(collectionRef, id), data);
-    } else {
-      await addDoc(collectionRef, data);
+    try {
+      await saveCategory(db, user.uid, categoryData);
+      handleBack();
+    } catch (error) {
+      console.error('Category save failed: ', error);
+      showError(error.message || 'Failed to save category.');
     }
-    handleBack();
   };
 
   const performDeleteCategories = async (ids) => {
-    const promises = ids.map((id) =>
-      deleteDoc(doc(db, 'users', user.uid, 'categories', id))
-    );
-    await Promise.all(promises);
+    try {
+      await hideCategories(db, user.uid, ids);
+    } catch (error) {
+      console.error('Category delete failed: ', error);
+      showError('Failed to delete category.');
+    }
   };
 
   const handleSignIn = () => {
@@ -280,13 +313,26 @@ function App() {
     }
   };
 
-  const handleSaveAdjustment = async (accountName, difference) => {
+  const handleSaveAdjustment = async (accountId, difference) => {
     if (!user) return;
-    const accountDoc = accounts.find((a) => a.name === accountName);
+    const accountDoc = accounts.find((a) => a.id === accountId);
     if (!accountDoc) return;
-    const adjTx = buildAdjustmentTransaction(accountDoc, difference);
-    await handleSaveTransaction(adjTx);
-    handleBack();
+    try {
+      const adjustmentCategories = await ensureAdjustmentCategories(
+        db,
+        user.uid
+      );
+      const adjTx = buildAdjustmentTransaction(
+        accountDoc,
+        difference,
+        adjustmentCategories
+      );
+      await handleSaveTransaction(adjTx);
+      handleBack();
+    } catch (error) {
+      console.error('Adjustment failed: ', error);
+      showError('Failed to save the adjustment.');
+    }
   };
 
   if (loading) {
@@ -380,7 +426,7 @@ function App() {
                     showConfirmation({
                       title: `Delete ${ids.length} Account(s)?`,
                       message:
-                        'This may affect existing transactions. This action cannot be undone.',
+                        'Only accounts without transactions can be deleted; close the others instead. This cannot be undone.',
                       confirmText: 'Delete',
                       onConfirm: () => performDeleteAccounts(ids),
                     })
@@ -402,8 +448,7 @@ function App() {
                         'Are you sure you want to delete this account? This action cannot be undone.',
                       confirmText: 'Delete',
                       onConfirm: async () => {
-                        await performDeleteAccounts([id]);
-                        handleBack();
+                        if (await performDeleteAccounts([id])) handleBack();
                       },
                     })
                   }
@@ -423,7 +468,7 @@ function App() {
                     showConfirmation({
                       title: `Delete ${ids.length} Category(s)?`,
                       message:
-                        'This will not delete existing transactions with this category. Are you sure?',
+                        'They disappear from pickers. Existing transactions and analytics keep the name.',
                       confirmText: 'Delete',
                       onConfirm: () => performDeleteCategories(ids),
                     })
@@ -440,7 +485,8 @@ function App() {
                   onDelete={(id) =>
                     showConfirmation({
                       title: 'Delete Category?',
-                      message: 'Are you sure?',
+                      message:
+                        'It disappears from pickers. Existing transactions and analytics keep the name.',
                       confirmText: 'Delete',
                       onConfirm: async () => {
                         await performDeleteCategories([id]);

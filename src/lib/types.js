@@ -9,7 +9,9 @@
  */
 
 /**
- * A transaction as screens see it (rupees).
+ * A transaction as screens see it (rupees). Only ids are stored; screens
+ * add display names with joinTransaction (`category`, `source`,
+ * `destination`).
  * @typedef {object} Transaction
  * @property {string} id
  * @property {TransactionType} type
@@ -17,16 +19,14 @@
  * @property {number} [splitAmount]  rupees put on Splitwise (Expense only)
  * @property {number} [splitwiseAmount]  rupees moved on Splitwise by a
  *   joint-account funding Transfer: + partner owes you, - you owe partner
- * @property {string} category
- * @property {string | null} source  account name; null for Income, or the
+ * @property {string} categoryId
+ * @property {string | null} sourceId  account id; null for Income, or the
  *   partner on a joint-account Transfer
- * @property {string | null} destination  account name; null for Expense, or
+ * @property {string | null} destinationId  account id; null for Expense, or
  *   the partner on a joint-account Transfer
- * @property {string | null} [sourceId]  account id used for balances
- * @property {string | null} [destinationId]
  * @property {number} [myShare]  the user's share (0-1) when the account is
  *   joint; analytics count amount * myShare
- * @property {string[]} involvedAccounts  names, for the account filter
+ * @property {string[]} involvedAccountIds  account ids, for the account filter
  * @property {Date | import('firebase/firestore').Timestamp} date
  * @property {string} [notes]
  * @property {boolean} [archived]  a read-only monthly summary of older
@@ -44,6 +44,17 @@
  */
 
 /**
+ * A category in users/{uid}/categories. Never deleted, only hidden.
+ * @typedef {object} Category
+ * @property {string} id
+ * @property {string} name
+ * @property {TransactionType} transactionType  fixed once created
+ * @property {boolean} [hidden]  not offered in pickers or listed
+ * @property {boolean} [adjustment]  one of the two (hidden) balance
+ *   adjustment categories
+ */
+
+/**
  * An account as screens see it (rupees).
  * @typedef {object} Account
  * @property {string} id
@@ -57,7 +68,8 @@
 
 /**
  * A monthly or daily analytics document (analytics/{uid}/monthlyPaise|dailyPaise),
- * as screens see it (rupees). Counters are plain counts.
+ * as screens see it (rupees). Counters are plain counts. Category maps are
+ * keyed by category id.
  * @typedef {object} Analytics
  * @property {number} [totalExpense]
  * @property {number} [totalIncome]

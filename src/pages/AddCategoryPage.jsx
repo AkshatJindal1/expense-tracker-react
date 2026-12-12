@@ -72,6 +72,8 @@ export const AddCategoryPage = ({ onSave, onBack, onDelete }) => {
           value={transactionType}
           placeholder="Select type"
           onClick={() => {
+            // Fixed once created: analytics keep each type's totals apart.
+            if (isEditing) return;
             openSelectionSheet(
               'Transaction type',
               ['Expense', 'Income', 'Transfer'],
@@ -83,6 +85,12 @@ export const AddCategoryPage = ({ onSave, onBack, onDelete }) => {
           }}
           error={errors.transactionType}
         />
+        {isEditing && (
+          <p className="text-body-sm text-on-surface-variant px-4 -mt-1">
+            Renaming updates every transaction and the analytics at once. The
+            type can&apos;t change.
+          </p>
+        )}
         {errors.transactionType && (
           <p className="text-error text-body-sm px-4 -mt-2">
             {errors.transactionType}

@@ -26,11 +26,20 @@ service cloud.firestore {
         ['amount', 'splitAmount', 'splitwiseAmount', 'balance', 'isShared']);
     }
 
+    // Transactions hold only ids; names live on accounts and categories.
+    // Writes carrying names come from an outdated copy of the app.
+    function hasNoNames() {
+      return !request.resource.data.keys().hasAny(
+        ['category', 'source', 'destination', 'involvedAccounts']);
+    }
+
     match /users/{userId}/transactions/{transactionId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
         && hasNoLegacyMoney()
-        && request.resource.data.amountPaise is int;
+        && hasNoNames()
+        && request.resource.data.amountPaise is int
+        && request.resource.data.categoryId is string;
     }
 
     match /users/{userId}/accounts/{accountId} {
@@ -40,15 +49,28 @@ service cloud.firestore {
         && request.resource.data.balancePaise is int;
     }
 
+    // Categories are hidden, never deleted: transactions and analytics
+    // keep referring to them by id.
     match /users/{userId}/categories/{categoryId} {
-      allow read, write: if isOwner(userId);
+      allow read, create, update: if isOwner(userId);
     }
 
     // Analytics: monthlyPaise/dailyPaise are live; the pre-paise monthly/daily
     // collections are kept read-only as a backup.
+    // Category totals are keyed by category id. An outdated copy of the
+    // app reverting an id-only transaction would add to a key "undefined".
+    function hasNoUndefinedCategory() {
+      let data = request.resource.data;
+      return !data.get('expenseCategoryTotals', {}).keys().hasAny(['undefined'])
+        && !data.get('incomeCategoryTotals', {}).keys().hasAny(['undefined'])
+        && !data.get('transferCategoryTotals', {}).keys().hasAny(['undefined']);
+    }
+
     match /analytics/{userId}/{kind}/{docId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && kind in ['monthlyPaise', 'dailyPaise'];
+      allow write: if isOwner(userId)
+        && kind in ['monthlyPaise', 'dailyPaise']
+        && hasNoUndefinedCategory();
     }
   }
 }

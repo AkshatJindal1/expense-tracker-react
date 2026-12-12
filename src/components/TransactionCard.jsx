@@ -27,8 +27,9 @@ export const TransactionCard = ({
         : 'text-error';
   const sign = tx.type === 'Income' ? '+' : tx.type === 'Transfer' ? '' : '-';
 
-  const accountName = tx.source || tx.destination;
-  const account = accounts.find((acc) => acc.name === accountName);
+  // Names (tx.source, ...) are joined in by the caller (joinTransaction).
+  const accountId = tx.sourceId || tx.destinationId;
+  const account = accounts.find((acc) => acc.id === accountId);
   const icon = account
     ? accountTypeIcons[account.type] || accountTypeIcons.Default
     : accountTypeIcons.Default;

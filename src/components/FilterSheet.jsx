@@ -118,8 +118,8 @@ export const FilterSheet = ({
               {accountsToShow.map((acc) => (
                 <FilterChip
                   key={acc.id}
-                  selected={localFilters.account.includes(acc.name)}
-                  onClick={() => toggle('account', acc.name)}
+                  selected={localFilters.account.includes(acc.id)}
+                  onClick={() => toggle('account', acc.id)}
                 >
                   {acc.name}
                 </FilterChip>

@@ -34,42 +34,45 @@ Env vars (`VITE_API_KEY`, `VITE_AUTH_DOMAIN`, `VITE_PROJECT_ID`, `VITE_STORAGE_B
 
 ## Architecture
 
-**Business logic lives in `src/lib/`.** `transactions.js` is pure (no Firestore/React): balance and analytics effects, `involvedAccounts`, analytics doc ids, adjustment transactions, and shared-account halving/doubling. `transactionStore.js` turns those effects into atomic Firestore writes (`saveTransaction`, `deleteTransactions`). Put new business rules here so they stay testable.
+**Business logic lives in `src/lib/`.** `transactions.js` is pure (no Firestore/React): balance and analytics effects, `involvedAccountIds`, `joinTransaction`, analytics doc ids, adjustment transactions, and joint-account shares. `transactionStore.js` turns those effects into atomic Firestore writes (`saveTransaction`, `deleteTransactions`) and owns account and category writes. Put new business rules here so they stay testable.
 
-**`src/App.jsx` is the state and wiring layer.** It owns auth state and the Firestore `onSnapshot` subscriptions (accounts, categories, and only the 10 most recent transactions), and calls into `src/lib` for writes (category CRUD is still inline). Shared data and helpers reach pages through `AppDataContext` (`useAppData()` from `src/context/appData.js`: `user`, `accounts`, `categories`, `recentTransactions`, `showError`, `openSelectionSheet(title, items, currentValue, onSelect)`); page-specific callbacks (`onSave`, `onBack`, `onDelete`, ...) stay props. App also hosts the global UI singletons — `SelectionSheet`, `ConfirmationModal` (via `showConfirmation`), and `ErrorSnackbar`.
+**`src/App.jsx` is the state and wiring layer.** It owns auth state and the Firestore `onSnapshot` subscriptions (accounts, categories, and only the 10 most recent transactions), and calls into `src/lib` for writes. Shared data and helpers reach pages through `AppDataContext` (`useAppData()` from `src/context/appData.js`: `user`, `accounts`/`allAccounts`/`accountsById`, `categories`/`categoriesById`, `join`, `recentTransactions`, `showError`, `openSelectionSheet(title, items, currentValue, onSelect)` (items may carry a `label` shown in place of the `value`), `showConfirmation`); page-specific callbacks (`onSave`, `onBack`, `onDelete`, ...) stay props. App also hosts the global UI singletons — `SelectionSheet`, `ConfirmationModal` (via `showConfirmation`), and `ErrorSnackbar`.
 
-Exceptions that query Firestore directly: `AllTransactionsPage` (paginated/filtered transaction queries, filtering accounts with `array-contains-any` on `involvedAccounts`), and `HomePage` / `AnalyticsPage` (read the `analytics` collections).
+Exceptions that query Firestore directly: `AllTransactionsPage` (paginated/filtered transaction queries, filtering accounts with `array-contains-any` on `involvedAccountIds`), and `HomePage` / `AnalyticsPage` (read the `analytics` collections).
 
 Edit flows navigate to the add page with `navigate('/add-…', { state: { initialData: item } })`; the add page treats the presence of `initialData` as edit mode. `handleBack` sends bottom-nav tabs back to `/` and otherwise calls `navigate(-1)`.
 
 ### Firestore data model
 
-Money is stored as **whole paise** in `*Paise` fields; the UI works in rupees. Read converters in `src/lib/money.js` (`transactionConverter`, `accountConverter`, `analyticsConverter`, used with `.withConverter()`) turn stored docs into rupee fields with the familiar names (`amount`, `balance`, ...). Only `src/lib/transactionStore.js` writes money documents (`saveTransaction`, `deleteTransactions`, `saveAccount`); it takes rupees and account names and stores paise and ids. Shapes are documented in `src/lib/types.js`.
+Money is stored as **whole paise** in `*Paise` fields; the UI works in rupees. Read converters in `src/lib/money.js` (`transactionConverter`, `accountConverter`, `analyticsConverter`, used with `.withConverter()`) turn stored docs into rupee fields with the familiar names (`amount`, `balance`, ...). Only `src/lib/transactionStore.js` writes money documents (`saveTransaction`, `deleteTransactions`, `saveAccount`); it takes rupees and ids and stores paise and ids.
+
+**Transactions and analytics store only ids** (data model v3). Names live on the account and category documents; screens join them in memory with `joinTransaction(tx, accountsById, categoriesById)` (`useAppData().join`), which adds display-only `category`/`source`/`destination`. So a rename is one write, and accounts or categories are never removed while referenced: a used account is closed (`deleteAccounts` refuses it), a category is only hidden (`hideCategories`; rules forbid deleting categories). The type of a category is fixed once created. Shapes are documented in `src/lib/types.js`.
 
 ```
-users/{uid}/transactions/{id}  type ('Expense'|'Income'|'Transfer'), category, date, notes,
-                               source, destination (names, for display), sourceId, destinationId,
-                               amountPaise, splitAmountPaise, involvedAccounts (names, for filtering),
-                               myShare (joint Expense/Income), splitwiseAmountPaise (joint funding Transfers)
-users/{uid}/accounts/{id}      name, type (Bank|Credit Card|Wallet|Splitwise), balancePaise, myShare (joint only)
-users/{uid}/categories/{id}    name, transactionType
-analytics/{uid}/monthlyPaise/{YYYY-MM}     totals + per-category maps in paise (see below)
+users/{uid}/transactions/{id}  type ('Expense'|'Income'|'Transfer'), categoryId, date, notes,
+                               sourceId, destinationId (null: unused side or the partner),
+                               amountPaise, splitAmountPaise, involvedAccountIds (for filtering),
+                               myShare (joint Expense/Income), splitwiseAmountPaise (joint funding Transfers),
+                               archived, archivedCount (monthly summaries)
+users/{uid}/accounts/{id}      name, type (Bank|Credit Card|Wallet|Splitwise), balancePaise, myShare (joint only), closed
+users/{uid}/categories/{id}    name, transactionType, hidden, adjustment (the two balance-adjustment categories)
+analytics/{uid}/monthlyPaise/{YYYY-MM}     totals + per-category maps in paise, keyed by categoryId
 analytics/{uid}/dailyPaise/{YYYY-MM-DD}    same shape as monthly
 analytics/{uid}/monthly|daily/...          pre-paise rupee analytics, read-only backup
 ```
 
-`firestore.rules` rejects writes containing the old rupee fields (`amount`, `balance`, ...) or to the old analytics collections, so an outdated cached copy of the app fails instead of corrupting data. `scripts/migrate-v2.mjs` converted old data (dry run by default, `--apply` to write; idempotent; covered by `tests/functional/migrateV2.test.js`).
+`firestore.rules` rejects writes containing the old rupee fields (`amount`, `balance`, ...), transaction writes carrying names (`category`, `source`, `destination`, `involvedAccounts`) or lacking `categoryId`, analytics writes under an `undefined` category key, and writes to the old analytics collections, so an outdated cached copy of the app fails instead of corrupting data. `scripts/migrate-v3.mjs` converted v2 data to ids (dry run by default, `--apply --backup <file>` to write; refuses if any name or total would change; idempotent; covered by `tests/functional/migrateV3.test.js`).
 
 ### Invariants every transaction write must preserve
 
 Account balances and analytics are **denormalized aggregates** maintained with `increment()` in the same batch/transaction as the transaction document. The rules are computed once in `computeTransactionEffects(tx, sign, accounts)` (`src/lib/transactions.js`, operating on stored docs in paise) and written by `applyTransactionEffects` (`src/lib/transactionStore.js`): create applies (+1), delete reverts (-1) inside `runTransaction`, edit reverts the stored version and applies the new one inside `runTransaction`. Accounts are fetched fresh (`fetchAccounts`) before each write rather than taken from the snapshot cache. Change balance/analytics logic there, not at call sites:
 
-- **Account balances:** Expense debits the source; Income credits the destination; Transfer moves between both. Accounts are resolved **by `sourceId`/`destinationId`** (by name only for docs without ids). Names on transactions are display labels; `saveAccount` copies a rename onto `source`/`destination`/`involvedAccounts` of affected transactions.
-- **Splitwise:** when `splitAmountPaise > 0` on an Expense, the account with `type === 'Splitwise'` is credited, analytics record only `amount - splitAmount`, and that account's name is added to `involvedAccounts`.
-- **Analytics docs:** fields `totalExpense`, `totalIncome`, `numExpenseTransactions`, `numIncomeTransactions`, `numTransferTransactions`, and maps `expenseCategoryTotals`, `incomeCategoryTotals`, `transferCategoryTotals` (amounts in paise, `num*` are counts), written with `set(..., { merge: true })` to both the monthly and daily doc for the transaction's date in **`APP_TIME_ZONE` (Asia/Kolkata)**, regardless of the device's zone (`getAnalyticsIds`).
-- **`involvedAccounts`:** computed in `prepareTransaction`; it powers account filtering on the transactions page (Firestore indexes in `firestore.indexes.json` rely on it), so it must stay accurate.
+- **Account balances:** Expense debits the source; Income credits the destination; Transfer moves between both. Accounts are resolved **by `sourceId`/`destinationId`** only.
+- **Splitwise:** when `splitAmountPaise > 0` on an Expense, the account with `type === 'Splitwise'` is credited, analytics record only `amount - splitAmount`, and that account's id is added to `involvedAccountIds`.
+- **Analytics docs:** fields `totalExpense`, `totalIncome`, `numExpenseTransactions`, `numIncomeTransactions`, `numTransferTransactions`, and maps `expenseCategoryTotals`, `incomeCategoryTotals`, `transferCategoryTotals` (amounts in paise, `num*` are counts), category maps keyed by `categoryId`, written with `set(..., { merge: true })` to both the monthly and daily doc for the transaction's date in **`APP_TIME_ZONE` (Asia/Kolkata)**, regardless of the device's zone (`getAnalyticsIds`).
+- **`involvedAccountIds`:** computed in `prepareTransaction`; it powers account filtering on the transactions page (Firestore indexes in `firestore.indexes.json` rely on it), so it must stay accurate.
 - **Joint accounts (`myShare` < 1, e.g. 0.5):** hold their **real** balance; amounts are never halved or doubled in the UI. Expense/Income inside a joint account count `amount × myShare` in analytics (`myShare` is copied onto the transaction so reverts stay correct). Only *funding* Transfers touch Splitwise: money crossing between the joint account and someone's own money stores a signed `splitwiseAmountPaise` (see `computeSplitwiseAmount`). The partner side of such a Transfer is `null` in storage and `PARTNER` in the form. Funding Transfers are never income/expense. `prepareTransaction` derives both fields at save time; the home page and account cards show the real balance with your share (`myShareOfBalance`) alongside.
-- **Balance adjustments** (`AdjustmentPage`) are saved as ordinary Income/Expense transactions with categories `Income Adjustment` / `Expense Adjustment`.
+- **Balance adjustments** (`AdjustmentPage`) are saved as ordinary Income/Expense transactions under the hidden categories flagged `adjustment` (`ensureAdjustmentCategories` creates them if missing); Home and Analytics keep them apart by that flag.
 - An account's balance is only set on creation; `saveAccount` updates only `name`/`type` on edit.
 - **Archived summaries** (`src/lib/archive.js`, More → Clean up): transactions before the start of the month `ARCHIVE_AFTER_MONTHS` (6) back are replaced by one row per month + type + category + accounts + `myShare`, with summed paise, `archived: true` and `archivedCount`, dated the 1st of the month (IST). `applyArchivePlan` writes them **without** applying or reverting effects (balances and analytics are already correct), so summaries are read-only: `saveTransaction`/`deleteTransactions` refuse them (`ARCHIVED_READ_ONLY`). Re-running merges late additions into the month's summary.
 - **Closed accounts** (`closed: true`, `setAccountClosed`, zero balance only) stay in Firestore so old transactions and summaries still resolve. `useAppData().accounts` is open accounts only; `allAccounts` includes closed ones (Accounts page, History filter, lookups when editing).

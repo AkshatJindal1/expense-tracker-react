@@ -1,21 +1,27 @@
-// Firestore writes for transactions and accounts. Every create, edit and
-// delete changes the transaction document, account balances and analytics
-// together, atomically. Callers pass rupees and account names; documents are
-// stored in whole paise with account ids (see money.js).
+// Firestore writes for transactions, accounts and categories. Every create,
+// edit and delete of a transaction changes the transaction document, account
+// balances and analytics together, atomically. Callers pass rupees and ids;
+// documents are stored in whole paise (see money.js). Transactions hold only
+// ids: names live on the account and category documents, so a rename is one
+// write.
 import {
   collection,
   deleteField,
   doc,
   getDocs,
   increment,
+  limit,
   query,
   runTransaction,
+  setDoc,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import {
+  ADJUSTMENT_CATEGORIES,
   PARTNER,
-  computeInvolvedAccounts,
+  computeInvolvedAccountIds,
   computeMyShare,
   computeSplitwiseAmount,
   computeTransactionEffects,
@@ -30,25 +36,20 @@ export const ARCHIVED_READ_ONLY =
   'Archived summaries cannot be edited or deleted.';
 
 /**
- * The document to store for a transaction entered in rupees with account
- * names. The partner side becomes null; account ids are resolved; the
- * joint-account fields (myShare, splitwiseAmountPaise) are derived from the
- * current accounts so every caller gets the same rules.
+ * The document to store for a transaction entered in rupees with ids
+ * (categoryId, sourceId, destinationId; PARTNER or null for the partner).
+ * The joint-account fields (myShare, splitwiseAmountPaise) and
+ * involvedAccountIds are derived from the current accounts so every caller
+ * gets the same rules. Any other field (e.g. joined display names) is
+ * dropped.
  */
 export const prepareTransaction = (data, accounts) => {
-  const source = data.source === PARTNER ? null : (data.source ?? null);
-  const destination =
-    data.destination === PARTNER ? null : (data.destination ?? null);
-  const idOf = (name) =>
-    name == null ? null : (accounts.find((a) => a.name === name)?.id ?? null);
-
+  const side = (id) => (id === PARTNER || id === undefined ? null : id);
   const tx = {
     type: data.type,
-    category: data.category,
-    source,
-    destination,
-    sourceId: idOf(source),
-    destinationId: idOf(destination),
+    categoryId: data.categoryId,
+    sourceId: data.type === 'Income' ? null : side(data.sourceId),
+    destinationId: data.type === 'Expense' ? null : side(data.destinationId),
     date: data.date,
     notes: data.notes ?? '',
     amountPaise: toPaise(data.amount),
@@ -57,11 +58,11 @@ export const prepareTransaction = (data, accounts) => {
   const myShare = computeMyShare(tx, accounts);
   if (myShare !== undefined) tx.myShare = myShare;
   const splitwisePaise = Math.round(
-    computeSplitwiseAmount({ ...data, amount: tx.amountPaise }, accounts)
+    computeSplitwiseAmount({ ...tx, amount: tx.amountPaise }, accounts)
   );
   if (splitwisePaise !== 0) tx.splitwiseAmountPaise = splitwisePaise;
-  const splitwiseName = accounts.find((a) => a.type === 'Splitwise')?.name;
-  tx.involvedAccounts = computeInvolvedAccounts(tx, splitwiseName);
+  const splitwiseId = accounts.find((a) => a.type === 'Splitwise')?.id;
+  tx.involvedAccountIds = computeInvolvedAccountIds(tx, splitwiseId);
   return tx;
 };
 
@@ -113,7 +114,7 @@ export const applyTransactionEffects = (
 
 /**
  * Creates the transaction, or replaces it when `transactionData.id` is set.
- * Takes rupees and account names. Returns the transaction id.
+ * Takes rupees and ids. Returns the transaction id.
  */
 export const saveTransaction = async (db, uid, transactionData) => {
   const { id, ...data } = transactionData;
@@ -165,56 +166,130 @@ export const deleteTransactions = async (db, uid, ids) => {
 
 /**
  * Creates an account (opening balance in rupees; myShare for a joint account)
- * or updates its name/type. A rename is copied onto every transaction that
- * shows the old name, so labels and account filters keep working; balances
- * never depended on the name. Returns the account id.
+ * or updates its name/type. Transactions refer to accounts by id, so a
+ * rename is this one write. Returns the account id.
  */
 export const saveAccount = async (db, uid, accountData) => {
   const { id, name, type, balance, myShare } = accountData;
   const accountsRef = collection(db, 'users', uid, 'accounts');
-
-  if (!id) {
-    const ref = doc(accountsRef);
-    const data = { name, type, balancePaise: toPaise(balance) };
-    if (myShare !== undefined) data.myShare = myShare;
-    const batch = writeBatch(db);
-    batch.set(ref, data);
-    await batch.commit();
-    return ref.id;
+  if (id) {
+    await updateDoc(doc(accountsRef, id), { name, type });
+    return id;
   }
+  const ref = doc(accountsRef);
+  const data = { name, type, balancePaise: toPaise(balance) };
+  if (myShare !== undefined) data.myShare = myShare;
+  await setDoc(ref, data);
+  return ref.id;
+};
 
-  const accounts = await fetchAccounts(db, uid);
-  const oldName = accounts.find((a) => a.id === id)?.name;
-  const writes = [[doc(accountsRef, id), { name, type }]];
-
-  if (oldName && oldName !== name) {
-    const txSnap = await getDocs(
+/** True if any transaction refers to the account. */
+const isAccountUsed = async (db, uid, accountId) =>
+  !(
+    await getDocs(
       query(
         collection(db, 'users', uid, 'transactions'),
-        where('involvedAccounts', 'array-contains', oldName)
+        where('involvedAccountIds', 'array-contains', accountId),
+        limit(1)
       )
-    );
-    for (const d of txSnap.docs) {
-      const tx = d.data();
-      const changes = {
-        involvedAccounts: tx.involvedAccounts.map((n) =>
-          n === oldName ? name : n
-        ),
-      };
-      if (tx.sourceId === id) changes.source = name;
-      if (tx.destinationId === id) changes.destination = name;
-      writes.push([d.ref, changes]);
-    }
-  }
+    )
+  ).empty;
 
-  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    for (const [ref, changes] of writes.slice(i, i + BATCH_LIMIT)) {
-      batch.update(ref, changes);
+export const ACCOUNT_IN_USE =
+  'This account has transactions, so it can only be closed, not deleted.';
+
+/**
+ * Deletes accounts no transaction refers to. Transactions name accounts by
+ * id only, so a used account is closed instead (setAccountClosed). The
+ * Splitwise account is never deleted. Throws before deleting anything if
+ * any account can't go.
+ */
+export const deleteAccounts = async (db, uid, ids) => {
+  const accounts = await fetchAccounts(db, uid);
+  for (const id of ids) {
+    if (accounts.find((a) => a.id === id)?.type === 'Splitwise') {
+      throw new Error('The Splitwise account cannot be deleted.');
     }
-    await batch.commit();
+    if (await isAccountUsed(db, uid, id)) throw new Error(ACCOUNT_IN_USE);
   }
-  return id;
+  const batch = writeBatch(db);
+  for (const id of ids) batch.delete(doc(db, 'users', uid, 'accounts', id));
+  await batch.commit();
+};
+
+// --- Categories ---
+// Transactions and analytics refer to categories by id. A category is never
+// deleted, only hidden, so old transactions and analytics keep its name.
+// Hidden categories include the two balance-adjustment ones.
+
+/** Categories as stored, with ids. */
+export const fetchCategories = async (db, uid) => {
+  const snap = await getDocs(collection(db, 'users', uid, 'categories'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+
+/**
+ * Creates a category or renames one. The type is fixed once created, since
+ * analytics keep each type's totals apart. Two visible categories of the
+ * same type can't share a name. Returns the id.
+ */
+export const saveCategory = async (db, uid, { id, name, transactionType }) => {
+  const trimmed = name.trim();
+  const categories = await fetchCategories(db, uid);
+  const type = id
+    ? categories.find((c) => c.id === id)?.transactionType
+    : transactionType;
+  const clash = categories.some(
+    (c) =>
+      c.id !== id &&
+      !c.hidden &&
+      c.transactionType === type &&
+      c.name.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (clash)
+    throw new Error(`There is already a ${type} category "${trimmed}".`);
+  const categoriesRef = collection(db, 'users', uid, 'categories');
+  if (id) {
+    await updateDoc(doc(categoriesRef, id), { name: trimmed });
+    return id;
+  }
+  const ref = doc(categoriesRef);
+  await setDoc(ref, { name: trimmed, transactionType });
+  return ref.id;
+};
+
+/** "Deletes" categories: hides them from pickers and the Categories page. */
+export const hideCategories = async (db, uid, ids) => {
+  const batch = writeBatch(db);
+  for (const id of ids) {
+    batch.update(doc(db, 'users', uid, 'categories', id), { hidden: true });
+  }
+  await batch.commit();
+};
+
+/**
+ * Makes sure the hidden Income/Expense adjustment categories exist and
+ * returns all categories as stored.
+ */
+export const ensureAdjustmentCategories = async (db, uid) => {
+  const categories = await fetchCategories(db, uid);
+  const batch = writeBatch(db);
+  let missing = false;
+  for (const { name, transactionType } of ADJUSTMENT_CATEGORIES) {
+    if (
+      categories.some(
+        (c) => c.adjustment && c.transactionType === transactionType
+      )
+    )
+      continue;
+    const ref = doc(collection(db, 'users', uid, 'categories'));
+    const data = { name, transactionType, hidden: true, adjustment: true };
+    batch.set(ref, data);
+    categories.push({ id: ref.id, ...data });
+    missing = true;
+  }
+  if (missing) await batch.commit();
+  return categories;
 };
 
 // --- Clean-up: archiving old transactions, closing unused accounts ---

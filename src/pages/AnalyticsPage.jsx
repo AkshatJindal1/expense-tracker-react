@@ -55,7 +55,7 @@ const Stat = ({ label, value, detail }) => (
 );
 
 export const AnalyticsPage = () => {
-  const { user, showError } = useAppData();
+  const { user, showError, categoriesById } = useAppData();
   const { resolvedTheme } = useTheme();
   const [monthlySummaries, setMonthlySummaries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +92,11 @@ export const AnalyticsPage = () => {
   }, [user, showError]);
 
   const selected = monthlySummaries.find((s) => s.id === selectedId);
-  const stats = useMemo(() => selected && monthStats(selected), [selected]);
+  // Totals are keyed by category id; names come from the categories.
+  const stats = useMemo(
+    () => selected && monthStats(selected, categoriesById),
+    [selected, categoriesById]
+  );
 
   // Chart colours come from the theme; recompute when it changes.
   const chart = useMemo(() => {
@@ -260,8 +264,8 @@ export const AnalyticsPage = () => {
                   </p>
                 ) : (
                   <div className="rounded-m3-lg bg-surface-container-low px-4 py-2">
-                    {shownCategories.map(({ name, amount }) => (
-                      <div key={name} className="py-2">
+                    {shownCategories.map(({ id, name, amount }) => (
+                      <div key={id} className="py-2">
                         <div className="flex justify-between items-baseline gap-3">
                           <span className="text-body-lg truncate">{name}</span>
                           <span className="shrink-0 text-right">

@@ -22,13 +22,17 @@ export const AdjustmentPage = ({ onBack, onSave }) => {
   };
 
   const handleAccountSelect = () => {
-    const items = accounts.map((a) => ({ value: a.name, subtext: a.type }));
+    const items = accounts.map((a) => ({
+      value: a.id,
+      label: a.name,
+      subtext: a.type,
+    }));
     openSelectionSheet(
       'Select Account',
       items,
-      selectedAccount?.name,
+      selectedAccount?.id,
       (value) => {
-        const account = accounts.find((a) => a.name === value);
+        const account = accounts.find((a) => a.id === value);
         setSelectedAccount(account);
         setActualBalance(''); // Reset input when a new account is selected
         if (errors.account) setErrors({ ...errors, account: '' });
@@ -44,7 +48,7 @@ export const AdjustmentPage = ({ onBack, onSave }) => {
     }
 
     if (difference === 0) return;
-    onSave(selectedAccount.name, difference);
+    onSave(selectedAccount.id, difference);
   };
 
   const formatINR = (value) =>

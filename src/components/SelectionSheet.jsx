@@ -21,6 +21,8 @@ export const SelectionSheet = ({ config, onClose }) => {
         <div className="max-h-[60vh] overflow-y-auto -mx-2">
           {config.items.map((item, index) => {
             const value = field(item, 'value', item);
+            // What is shown; the value (e.g. an id) is what onSelect gets.
+            const label = field(item, 'label') ?? value;
             const subtext = field(item, 'subtext');
             const subtextLeft = field(item, 'subtextLeft');
             const subtextRight = field(item, 'subtextRight');
@@ -34,7 +36,7 @@ export const SelectionSheet = ({ config, onClose }) => {
                   key={value + index}
                   className="px-4 pt-4 pb-1 text-label-md text-primary select-none"
                 >
-                  {value}
+                  {label}
                 </div>
               );
             }
@@ -51,7 +53,7 @@ export const SelectionSheet = ({ config, onClose }) => {
                 }`}
               >
                 <span className="flex-grow min-w-0">
-                  <span className="block text-body-lg">{value}</span>
+                  <span className="block text-body-lg">{label}</span>
                   {subtext && (
                     <span className="block text-body-sm text-on-surface-variant">
                       {subtext}

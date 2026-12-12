@@ -28,30 +28,54 @@ export const getAnalyticsIds = (date) => {
 };
 
 /**
- * Account names a stored transaction touches; used to filter transactions by
- * account. `splitwiseName` is the name of the user's Splitwise account.
+ * Ids of the accounts a stored transaction touches; used to filter
+ * transactions by account. `splitwiseId` is the user's Splitwise account.
  */
-export const computeInvolvedAccounts = (tx, splitwiseName = 'Splitwise') => {
+export const computeInvolvedAccountIds = (tx, splitwiseId = null) => {
   const involved = [];
-  if (tx.type === 'Expense' && tx.source) involved.push(tx.source);
-  if (tx.type === 'Income' && tx.destination) involved.push(tx.destination);
+  if (tx.type === 'Expense' && tx.sourceId) involved.push(tx.sourceId);
+  if (tx.type === 'Income' && tx.destinationId) involved.push(tx.destinationId);
   if (tx.type === 'Transfer') {
-    if (tx.source) involved.push(tx.source);
-    if (tx.destination) involved.push(tx.destination);
+    if (tx.sourceId) involved.push(tx.sourceId);
+    if (tx.destinationId) involved.push(tx.destinationId);
   }
   const touchesSplitwise =
     (tx.splitAmountPaise || 0) > 0 || (tx.splitwiseAmountPaise || 0) !== 0;
-  if (touchesSplitwise && !involved.includes(splitwiseName)) {
-    involved.push(splitwiseName);
+  if (touchesSplitwise && splitwiseId && !involved.includes(splitwiseId)) {
+    involved.push(splitwiseId);
   }
   return involved;
+};
+
+/** { [id]: item } for a list of accounts or categories. */
+export const indexById = (items) =>
+  Object.fromEntries(items.map((item) => [item.id, item]));
+
+/**
+ * A transaction with display names joined in from its ids: `category`,
+ * `source` and `destination` (null for the partner or an unused side).
+ * Transactions store only ids, so renaming an account or category is one
+ * write; these names are for screens and are never stored.
+ * @param {object} tx  stored ids (rupee or paise form)
+ * @param {Record<string, {name: string}>} accountsById  all, closed included
+ * @param {Record<string, {name: string}>} categoriesById  all, hidden included
+ */
+export const joinTransaction = (tx, accountsById, categoriesById) => {
+  const nameOf = (id) =>
+    id ? (accountsById[id]?.name ?? 'Unknown account') : null;
+  return {
+    ...tx,
+    category: categoriesById[tx.categoryId]?.name ?? 'Unknown category',
+    source: nameOf(tx.sourceId),
+    destination: nameOf(tx.destinationId),
+  };
 };
 
 /**
  * Works out how a stored transaction changes account balances and analytics.
  * sign = 1 applies the transaction, sign = -1 reverts it. All money is in
- * whole paise. Accounts are matched by sourceId/destinationId (by name only
- * for documents saved before ids existed); the Splitwise account by type.
+ * whole paise. Accounts are matched by sourceId/destinationId, the Splitwise
+ * account by type; category totals are keyed by categoryId.
  *
  * Balances always move by the full amount. Analytics count only the user's
  * part: minus any Splitwise split, times `tx.myShare` for joint accounts.
@@ -67,12 +91,9 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
   const splitAmount = tx.splitAmountPaise || 0;
   const splitwiseAmount = tx.splitwiseAmountPaise || 0;
   const share = tx.myShare ?? 1;
-  const find = (id, name) =>
-    id !== undefined
-      ? accounts.find((a) => a.id === id)
-      : accounts.find((a) => a.name === name);
-  const source = find(tx.sourceId, tx.source);
-  const destination = find(tx.destinationId, tx.destination);
+  const find = (id) => (id ? accounts.find((a) => a.id === id) : undefined);
+  const source = find(tx.sourceId);
+  const destination = find(tx.destinationId);
   const splitwise = accounts.find((a) => a.type === 'Splitwise');
   const balanceDeltas = [];
   const addDelta = (account, delta) => {
@@ -87,7 +108,7 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
     analytics = {
       totalExpense: sign * expenseAmount,
       numExpenseTransactions: sign,
-      expenseCategoryTotals: { [tx.category]: sign * expenseAmount },
+      expenseCategoryTotals: { [tx.categoryId]: sign * expenseAmount },
     };
   } else if (tx.type === 'Income') {
     const incomeAmount = Math.round(amount * share);
@@ -95,14 +116,14 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
     analytics = {
       totalIncome: sign * incomeAmount,
       numIncomeTransactions: sign,
-      incomeCategoryTotals: { [tx.category]: sign * incomeAmount },
+      incomeCategoryTotals: { [tx.categoryId]: sign * incomeAmount },
     };
   } else if (tx.type === 'Transfer') {
     addDelta(source, -sign * amount);
     addDelta(destination, sign * amount);
     analytics = {
       numTransferTransactions: sign,
-      transferCategoryTotals: { [tx.category]: sign * amount },
+      transferCategoryTotals: { [tx.categoryId]: sign * amount },
     };
   }
   if (splitwiseAmount !== 0) addDelta(splitwise, sign * splitwiseAmount);
@@ -111,30 +132,42 @@ export const computeTransactionEffects = (tx, sign, accounts) => {
 };
 
 /**
- * The transaction that brings an account's balance to the actual one.
- * difference = actual balance - balance in the app. For a joint account the
- * user's share is copied on, like any other Income/Expense in that account.
+ * The transaction (form input for saveTransaction: rupees, ids) that brings
+ * an account's balance to the actual one. difference = actual balance -
+ * balance in the app. Saved under the account's hidden adjustment category
+ * of the matching type (`categories` must contain it; see
+ * ensureAdjustmentCategories). A joint account's share is derived on save
+ * like any other Income/Expense in it.
  */
 export const buildAdjustmentTransaction = (
   account,
   difference,
+  categories,
   now = new Date()
 ) => {
   const isIncome = difference > 0;
-  const tx = {
-    type: isIncome ? 'Income' : 'Expense',
+  const type = isIncome ? 'Income' : 'Expense';
+  const category = categories.find(
+    (c) => c.adjustment && c.transactionType === type
+  );
+  if (!category) throw new Error(`No ${type} adjustment category.`);
+  return {
+    type,
     amount: Math.abs(difference),
-    category: isIncome ? 'Income Adjustment' : 'Expense Adjustment',
-    source: isIncome ? null : account.name,
-    destination: isIncome ? account.name : null,
+    categoryId: category.id,
+    sourceId: isIncome ? null : account.id,
+    destinationId: isIncome ? account.id : null,
     notes: `Balance adjustment for ${account.name}.`,
     splitAmount: 0,
     date: now,
-    involvedAccounts: [account.name],
   };
-  if (isJointAccount(account)) tx.myShare = account.myShare;
-  return tx;
 };
+
+/** The two hidden categories balance adjustments are saved under. */
+export const ADJUSTMENT_CATEGORIES = [
+  { name: 'Income Adjustment', transactionType: 'Income' },
+  { name: 'Expense Adjustment', transactionType: 'Expense' },
+];
 
 // --- Joint accounts ---
 // A joint account (account.myShare < 1) holds its real balance. Expenses and
@@ -142,7 +175,7 @@ export const buildAdjustmentTransaction = (
 // it and someone's own money (a "funding" Transfer) records what is owed on
 // Splitwise the same day; nothing else in the account touches Splitwise.
 
-/** Name the form uses for the partner as a Transfer side; stored as null. */
+/** Value the form uses for the partner as a Transfer side; stored as null. */
 export const PARTNER = 'Partner';
 
 export const isJointAccount = (account) =>
@@ -169,10 +202,14 @@ export const netWorth = (accounts) =>
  * analyticsConverter). Averages use the days elapsed so far in the current
  * month (APP_TIME_ZONE) and every day of past months. Balance adjustments
  * are kept apart from real spending categories.
+ * Category totals are keyed by category id; names come from
+ * `categoriesById` (hidden ones included), and adjustment categories are
+ * the ones flagged `adjustment`.
  * @param {import('./types.js').Analytics & {id: string}} summary  id YYYY-MM
+ * @param {Record<string, {name: string, adjustment?: boolean}>} categoriesById
  * @param {Date} [now]
  */
-export const monthStats = (summary, now = new Date()) => {
+export const monthStats = (summary, categoriesById = {}, now = new Date()) => {
   const [year, month] = summary.id.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const { monthId, dayId } = getAnalyticsIds(now);
@@ -183,10 +220,14 @@ export const monthStats = (summary, now = new Date()) => {
   const spent = summary.totalExpense || 0;
   const count = summary.numExpenseTransactions || 0;
   const entries = Object.entries(summary.expenseCategoryTotals || {});
-  const isAdjustment = ([name]) => name.includes('Adjustment');
+  const isAdjustment = ([id]) => Boolean(categoriesById[id]?.adjustment);
   const categories = entries
     .filter((entry) => !isAdjustment(entry) && entry[1] !== 0)
-    .map(([name, amount]) => ({ name, amount }))
+    .map(([id, amount]) => ({
+      id,
+      name: categoriesById[id]?.name ?? 'Unknown category',
+      amount,
+    }))
     .sort((a, b) => b.amount - a.amount);
   const adjustments = roundMoney(
     entries.filter(isAdjustment).reduce((sum, [, amount]) => sum + amount, 0)
@@ -243,7 +284,7 @@ export const dayRangeBounds = (startDayId, endDayId) => {
   };
 };
 
-/** History filters with nothing selected. */
+/** History filters with nothing selected. `account` holds account ids. */
 export const EMPTY_FILTERS = Object.freeze({
   startDate: '',
   endDate: '',
@@ -302,20 +343,20 @@ export const spendingAgainstAvailable = (netWorthNow, spentThisMonth) => {
 
 /** The share to store on an Expense/Income, or undefined if not joint. */
 export const computeMyShare = (tx, accounts) => {
-  const name =
+  const id =
     tx.type === 'Expense'
-      ? tx.source
+      ? tx.sourceId
       : tx.type === 'Income'
-        ? tx.destination
+        ? tx.destinationId
         : null;
-  const account = accounts.find((a) => a.name === name);
+  const account = id ? accounts.find((a) => a.id === id) : undefined;
   return isJointAccount(account) ? account.myShare : undefined;
 };
 
 /**
  * What a Transfer adds to the Splitwise balance (positive: partner owes the
  * user), in the unit of `tx.amount`, unrounded: callers round to their unit.
- * Sides are account names; null or PARTNER is the partner's own money.
+ * Sides are sourceId/destinationId; null or PARTNER is the partner's money.
  *   You -> Joint:     + amount * (1 - myShare)   partner owes you their part
  *   Partner -> Joint: - amount * myShare         you owe partner your part
  *   Joint -> You:     - amount * (1 - myShare)   you took partner's part
@@ -325,12 +366,12 @@ export const computeMyShare = (tx, accounts) => {
 export const computeSplitwiseAmount = (tx, accounts) => {
   if (tx.type !== 'Transfer') return 0;
   const amount = tx.amount || 0;
-  const side = (name) =>
-    name == null || name === PARTNER
+  const side = (id) =>
+    id == null || id === PARTNER
       ? { partner: true }
-      : { account: accounts.find((a) => a.name === name) };
-  const from = side(tx.source);
-  const to = side(tx.destination);
+      : { account: accounts.find((a) => a.id === id) };
+  const from = side(tx.sourceId);
+  const to = side(tx.destinationId);
   const fromJoint = isJointAccount(from.account);
   const toJoint = isJointAccount(to.account);
   if (fromJoint === toJoint) return 0;

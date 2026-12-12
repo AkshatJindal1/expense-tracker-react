@@ -12,8 +12,14 @@ import { createContext, useContext } from 'react';
  * @property {Account[]} accounts  open accounts, sorted by name (rupees)
  * @property {Account[]} allAccounts  also the closed ones; for screens that
  *   show old transactions (History) or manage accounts
- * @property {{id: string, name: string, transactionType: string}[]} categories
- * @property {Transaction[]} recentTransactions  the 10 most recent (rupees)
+ * @property {Record<string, Account>} accountsById  all accounts by id
+ * @property {import('../lib/types.js').Category[]} categories  visible ones
+ * @property {Record<string, import('../lib/types.js').Category>} categoriesById
+ *   all categories by id, hidden ones included
+ * @property {(tx: Transaction) => Transaction} join  adds display names
+ *   (category, source, destination) to a transaction read from Firestore
+ * @property {Transaction[]} recentTransactions  the 10 most recent (rupees),
+ *   names joined in
  * @property {(message: string) => void} showError
  * @property {(title: string, items: any[], currentValue: any,
  *   onSelect: (value: any) => void) => void} openSelectionSheet

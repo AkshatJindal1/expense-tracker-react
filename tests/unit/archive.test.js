@@ -12,16 +12,14 @@ const ist = (s) => new Date(`${s}+05:30`);
 const expense = (id, date, amountPaise, extra = {}) => ({
   id,
   type: 'Expense',
-  category: 'Food',
-  source: 'HDFC',
-  destination: null,
+  categoryId: 'food',
   sourceId: 'bank',
   destinationId: null,
   date: ist(date),
   notes: '',
   amountPaise,
   splitAmountPaise: 0,
-  involvedAccounts: ['HDFC'],
+  involvedAccountIds: ['bank'],
   ...extra,
 });
 
@@ -53,14 +51,13 @@ describe('planArchive', () => {
       expense('a', '2026-04-03T10:00:00', 10000),
       expense('b', '2026-04-20T10:00:00', 2550, {
         splitAmountPaise: 1000,
-        involvedAccounts: ['HDFC', 'Splitwise'],
+        involvedAccountIds: ['bank', 'sw'],
       }),
       expense('c', '2026-05-01T09:00:00', 500), // next month
-      expense('d', '2026-04-05T10:00:00', 700, { category: 'Travel' }),
+      expense('d', '2026-04-05T10:00:00', 700, { categoryId: 'travel' }),
       expense('e', '2026-04-06T10:00:00', 900, {
-        source: 'Amex',
         sourceId: 'card',
-        involvedAccounts: ['Amex'],
+        involvedAccountIds: ['card'],
       }),
     ];
     const plan = planArchive(txs);
@@ -71,16 +68,14 @@ describe('planArchive', () => {
     expect(april.deleteIds).toEqual(['a', 'b']);
     expect(april.summary).toEqual({
       type: 'Expense',
-      category: 'Food',
-      source: 'HDFC',
-      destination: null,
+      categoryId: 'food',
       sourceId: 'bank',
       destinationId: null,
       date: ist('2026-04-01T00:00:00'),
       notes: '2 transactions',
       amountPaise: 12550,
       splitAmountPaise: 1000,
-      involvedAccounts: ['HDFC', 'Splitwise'],
+      involvedAccountIds: ['bank', 'sw'],
       archived: true,
       archivedCount: 2,
     });
@@ -101,16 +96,14 @@ describe('planArchive', () => {
     const fund = (id, amountPaise, splitwiseAmountPaise) => ({
       id,
       type: 'Transfer',
-      category: 'Funding',
-      source: 'HDFC',
-      destination: 'Joint',
+      categoryId: 'funding',
       sourceId: 'bank',
       destinationId: 'joint',
       date: ist('2026-03-10T10:00:00'),
       amountPaise,
       splitAmountPaise: 0,
       splitwiseAmountPaise,
-      involvedAccounts: ['HDFC', 'Joint', 'Splitwise'],
+      involvedAccountIds: ['bank', 'joint', 'sw'],
     });
     const txs = [fund('a', 1000, 500), fund('b', 3000, 1500)];
     const net = (list) => {
@@ -170,15 +163,14 @@ describe('findInactiveAccounts', () => {
     { id: 'old', name: 'Old Wallet', balancePaise: 0 },
     { id: 'rich', name: 'Old Bank', balancePaise: 12345 },
     { id: 'gone', name: 'Gone', balancePaise: 0, closed: true },
-    { id: 'sw', name: 'Splitwise', balancePaise: 0 },
-    { id: 'sw2', name: 'Shared IOUs', type: 'Splitwise', balancePaise: 0 },
+    { id: 'sw', name: 'Shared IOUs', type: 'Splitwise', balancePaise: 0 },
     { id: 'ui', name: 'UI Wallet', balance: 0 },
   ];
   it('splits unused open accounts by whether they hold money', () => {
     const recent = [
       expense('a', '2026-11-01T10:00:00', 100, {
         splitAmountPaise: 50,
-        involvedAccounts: ['HDFC', 'Splitwise'],
+        involvedAccountIds: ['bank', 'sw'],
       }),
     ];
     const { closable, withBalance } = findInactiveAccounts(accounts, recent);
@@ -186,11 +178,13 @@ describe('findInactiveAccounts', () => {
     expect(withBalance.map((a) => a.id)).toEqual(['rich']);
   });
 
-  it('counts an account used by id even if the name changed', () => {
+  it('counts an account used on either side', () => {
     const recent = [
       expense('a', '2026-11-01T10:00:00', 100, {
-        sourceId: 'old',
-        involvedAccounts: ['Renamed'],
+        type: 'Income',
+        sourceId: null,
+        destinationId: 'old',
+        involvedAccountIds: ['old'],
       }),
     ];
     const { closable } = findInactiveAccounts(accounts, recent);

@@ -43,9 +43,9 @@ const groupKey = (tx) =>
   JSON.stringify([
     getAnalyticsIds(tx.date).monthId,
     tx.type,
-    tx.category,
-    tx.sourceId !== undefined ? tx.sourceId : tx.source,
-    tx.destinationId !== undefined ? tx.destinationId : tx.destination,
+    tx.categoryId,
+    tx.sourceId ?? null,
+    tx.destinationId ?? null,
     tx.myShare ?? null,
   ]);
 
@@ -54,7 +54,6 @@ const countOf = (tx) => (tx.archived ? tx.archivedCount || 1 : 1);
 
 /**
  * The summary row (stored form, paise) for transactions of one group.
- * Names come from the newest transaction, ids and type from the key.
  */
 export const buildSummary = (txs) => {
   const newest = txs.reduce((a, b) =>
@@ -63,8 +62,8 @@ export const buildSummary = (txs) => {
   const sum = (field) => txs.reduce((total, tx) => total + (tx[field] || 0), 0);
   const involved = [];
   for (const tx of txs) {
-    for (const name of tx.involvedAccounts || []) {
-      if (!involved.includes(name)) involved.push(name);
+    for (const id of tx.involvedAccountIds || []) {
+      if (!involved.includes(id)) involved.push(id);
     }
   }
   const count = txs.reduce((total, tx) => total + countOf(tx), 0);
@@ -72,16 +71,14 @@ export const buildSummary = (txs) => {
 
   const summary = {
     type: newest.type,
-    category: newest.category,
-    source: newest.source ?? null,
-    destination: newest.destination ?? null,
+    categoryId: newest.categoryId,
     sourceId: newest.sourceId ?? null,
     destinationId: newest.destinationId ?? null,
     date: monthStart(monthId),
     notes: `${count} transaction${count === 1 ? '' : 's'}`,
     amountPaise: sum('amountPaise'),
     splitAmountPaise: sum('splitAmountPaise'),
-    involvedAccounts: involved,
+    involvedAccountIds: involved,
     archived: true,
     archivedCount: count,
   };
@@ -140,20 +137,15 @@ export const planArchive = (storedTxs) => {
  */
 export const findInactiveAccounts = (accounts, recentTxs) => {
   const usedIds = new Set();
-  const usedNames = new Set();
   for (const tx of recentTxs) {
     if (tx.sourceId) usedIds.add(tx.sourceId);
     if (tx.destinationId) usedIds.add(tx.destinationId);
-    for (const name of tx.involvedAccounts || []) usedNames.add(name);
+    for (const id of tx.involvedAccountIds || []) usedIds.add(id);
   }
   const balanceOf = (a) => a.balancePaise ?? Math.round((a.balance || 0) * 100);
   // The Splitwise account is never closed: splits are recorded on it.
   const inactive = accounts.filter(
-    (a) =>
-      !a.closed &&
-      a.type !== 'Splitwise' &&
-      !usedIds.has(a.id) &&
-      !usedNames.has(a.name)
+    (a) => !a.closed && a.type !== 'Splitwise' && !usedIds.has(a.id)
   );
   return {
     closable: inactive.filter((a) => balanceOf(a) === 0),

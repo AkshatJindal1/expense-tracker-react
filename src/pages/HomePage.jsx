@@ -40,6 +40,8 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
     user,
     recentTransactions: transactions,
     accounts,
+    allAccounts,
+    categoriesById,
     showError,
   } = useAppData();
   const [expandedBalances, setExpandedBalances] = useState({}); // e.g., { 'Bank': true }
@@ -158,7 +160,7 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
   }, [accounts]);
 
   const recentTransactions = transactions
-    .filter((tx) => !tx.category.includes('Adjustment'))
+    .filter((tx) => !categoriesById[tx.categoryId]?.adjustment)
     .slice(0, 5);
 
   const accountTypeIcons = {
@@ -373,7 +375,7 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
                 key={tx.id}
                 transaction={tx}
                 onClick={onEditTxn}
-                accounts={accounts}
+                accounts={allAccounts}
               />
             ))
           ) : (

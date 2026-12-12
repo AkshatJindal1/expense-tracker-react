@@ -40,7 +40,10 @@ beforeEach(async () => {
 
 // A valid document for each kind of path.
 const docs = (uid) => [
-  [['users', uid, 'transactions', 't1'], { amountPaise: 100 }],
+  [
+    ['users', uid, 'transactions', 't1'],
+    { amountPaise: 100, categoryId: 'c1' },
+  ],
   [['users', uid, 'accounts', 'a1'], { balancePaise: 100 }],
   [['users', uid, 'categories', 'c1'], { name: 'Food' }],
   [['analytics', uid, 'monthlyPaise', '2026-01'], { totalExpense: 100 }],
@@ -118,6 +121,7 @@ describe('firestore.rules', () => {
       await assertFails(
         setDoc(doc(db, 'users', OWNER, 'transactions', 't3'), {
           amountPaise: 10.5,
+          categoryId: 'c1',
         })
       );
     });
@@ -137,6 +141,56 @@ describe('firestore.rules', () => {
           totalExpense: 1,
         })
       );
+    });
+
+    it('rejects transactions that carry names instead of ids', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const ref = doc(db, 'users', OWNER, 'transactions', 't4');
+      const valid = { amountPaise: 100, categoryId: 'c1', sourceId: 'a1' };
+      await assertSucceeds(setDoc(ref, valid));
+      for (const extra of [
+        { category: 'Food' },
+        { source: 'HDFC' },
+        { destination: 'HDFC' },
+        { involvedAccounts: ['HDFC'] },
+      ]) {
+        await assertFails(setDoc(ref, { ...valid, ...extra }));
+      }
+      // ...or no category id at all.
+      await assertFails(setDoc(ref, { amountPaise: 100 }));
+    });
+
+    it('rejects analytics written under an "undefined" category', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const ref = doc(db, 'analytics', OWNER, 'monthlyPaise', '2026-01');
+      await assertSucceeds(
+        setDoc(
+          ref,
+          { expenseCategoryTotals: { c1: increment(-100) } },
+          { merge: true }
+        )
+      );
+      for (const map of [
+        'expenseCategoryTotals',
+        'incomeCategoryTotals',
+        'transferCategoryTotals',
+      ]) {
+        await assertFails(
+          setDoc(
+            ref,
+            { [map]: { undefined: increment(-100) } },
+            { merge: true }
+          )
+        );
+      }
+    });
+
+    it('never deletes categories', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const ref = doc(db, 'users', OWNER, 'categories', 'c1');
+      await assertSucceeds(setDoc(ref, { name: 'Food' }));
+      await assertSucceeds(updateDoc(ref, { hidden: true }));
+      await assertFails(deleteDoc(ref));
     });
 
     it('still lets the owner delete transactions and accounts', async () => {

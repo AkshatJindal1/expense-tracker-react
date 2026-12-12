@@ -45,12 +45,15 @@ function buildOrderedItems(allItems, topKeys) {
 }
 
 export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
-  // Pickers offer open accounts; lookups use all, since an old transaction
-  // being edited may name a closed one.
+  // Form state holds ids. Pickers offer open accounts and visible
+  // categories; lookups use all, since an old transaction being edited may
+  // refer to a closed account or hidden category.
   const {
     accounts: openAccounts,
     allAccounts: accounts,
+    accountsById,
     categories,
+    categoriesById,
     recentTransactions: transactions,
     openSelectionSheet,
   } = useAppData();
@@ -60,9 +63,11 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
 
   const [txType, setTxType] = useState('Expense');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('');
-  const [source, setSource] = useState('');
-  const [destination, setDestination] = useState('');
+  const [category, setCategory] = useState(''); // category id
+  const [source, setSource] = useState(''); // account id or PARTNER
+  const [destination, setDestination] = useState(''); // account id or PARTNER
+  const accountName = (id) =>
+    id === PARTNER ? PARTNER : (accountsById[id]?.name ?? '');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [notes, setNotes] = useState('');
@@ -76,17 +81,17 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
     return {
       Expense: getTopItems(
         transactions,
-        'category',
+        'categoryId',
         (tx) => tx.type === 'Expense'
       ),
       Income: getTopItems(
         transactions,
-        'category',
+        'categoryId',
         (tx) => tx.type === 'Income'
       ),
       Transfer: getTopItems(
         transactions,
-        'category',
+        'categoryId',
         (tx) => tx.type === 'Transfer'
       ),
     };
@@ -96,7 +101,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   const topSources = useMemo(() => {
     return getTopItems(
       transactions,
-      'source',
+      'sourceId',
       (tx) => tx.type === 'Expense' || tx.type === 'Transfer'
     );
   }, [transactions]);
@@ -105,7 +110,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   const topDestinations = useMemo(() => {
     return getTopItems(
       transactions,
-      'destination',
+      'destinationId',
       (tx) => tx.type === 'Income' || tx.type === 'Transfer'
     );
   }, [transactions]);
@@ -115,10 +120,10 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
       const isTransfer = initialData.type === 'Transfer';
       setTxType(initialData.type || 'Expense');
       setAmount(initialData.amount || '');
-      setCategory(initialData.category || '');
+      setCategory(initialData.categoryId || '');
       // On a Transfer, a missing side is the partner.
-      setSource(initialData.source || (isTransfer ? PARTNER : ''));
-      setDestination(initialData.destination || (isTransfer ? PARTNER : ''));
+      setSource(initialData.sourceId || (isTransfer ? PARTNER : ''));
+      setDestination(initialData.destinationId || (isTransfer ? PARTNER : ''));
       setNotes(initialData.notes || '');
       const d =
         initialData.date && initialData.date.seconds
@@ -160,7 +165,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
       (source === PARTNER || destination === PARTNER)
     ) {
       const other = source === PARTNER ? destination : source;
-      if (other && !isJointAccount(accounts.find((a) => a.name === other))) {
+      if (other && !isJointAccount(accountsById[other])) {
         newErrors[source === PARTNER ? 'destination' : 'source'] =
           'Partner transfers must go to or from a joint account.';
       }
@@ -192,9 +197,9 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
       id: initialData?.id,
       type: txType,
       amount: parseFloat(amount),
-      category,
-      source: txType === 'Income' ? null : source,
-      destination: txType === 'Expense' ? null : destination,
+      categoryId: category,
+      sourceId: txType === 'Income' ? null : source,
+      destinationId: txType === 'Expense' ? null : destination,
       date: new Date(`${date}T${time}`),
       notes,
       splitAmount: isSplit && !isJointSource ? parseFloat(splitAmount) || 0 : 0,
@@ -211,8 +216,8 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   const handleCategorySelect = () => {
     const allItems = categories
       .filter((c) => c.transactionType === txType)
-      .map((c) => ({ value: c.name }))
-      .sort((a, b) => a.value.localeCompare(b.value));
+      .map((c) => ({ value: c.id, label: c.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
 
     const ordered = buildOrderedItems(allItems, topCategories[txType] || []);
 
@@ -223,8 +228,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   };
 
   const isJointSource =
-    txType === 'Expense' &&
-    isJointAccount(accounts.find((a) => a.name === source));
+    txType === 'Expense' && isJointAccount(accountsById[source]);
   const hasJointAccount = accounts.some(isJointAccount);
   const splitwisePreview =
     txType === 'Transfer'
@@ -233,8 +237,8 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
             {
               type: txType,
               amount: parseFloat(amount) || 0,
-              source,
-              destination,
+              sourceId: source,
+              destinationId: destination,
             },
             accounts
           )
@@ -246,7 +250,8 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
 
     const accountItems = openAccounts
       .map((a) => ({
-        value: a.name,
+        value: a.id,
+        label: a.name,
         subtext: isJointAccount(a) ? 'Joint Account' : '',
         subtextLeft: a.type,
         subtextRight: (a.balance || 0).toLocaleString('en-IN', {
@@ -254,7 +259,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
           currency: 'INR',
         }),
       }))
-      .sort((a, b) => a.value.localeCompare(b.value));
+      .sort((a, b) => a.label.localeCompare(b.label));
     // The partner's own money can fund (or receive from) a joint account.
     const allItems =
       txType === 'Transfer' && hasJointAccount
@@ -346,7 +351,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
         <FormRow
           icon="category"
           label="Category"
-          value={category}
+          value={categoriesById[category]?.name ?? ''}
           placeholder="Select Category"
           onClick={handleCategorySelect}
           error={errors.category}
@@ -362,7 +367,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
             <FormRow
               icon="call_made"
               label="Source"
-              value={source}
+              value={accountName(source)}
               placeholder="Select Source"
               onClick={() =>
                 handleAccountSelect(setSource, source, 'source', true)
@@ -382,7 +387,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
             <FormRow
               icon="call_received"
               label="Destination"
-              value={destination}
+              value={accountName(destination)}
               placeholder="Select Destination"
               onClick={() =>
                 handleAccountSelect(

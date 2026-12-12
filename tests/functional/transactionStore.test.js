@@ -11,13 +11,18 @@ import {
 } from 'firebase/firestore';
 import { OWNER, createTestEnv } from './emulator.js';
 import {
+  ACCOUNT_IN_USE,
   ARCHIVED_READ_ONLY,
   applyArchivePlan,
+  deleteAccounts,
   deleteTransactions,
+  ensureAdjustmentCategories,
+  hideCategories,
   loadArchivePlan,
   loadInactiveAccounts,
   saveAccount,
-  saveTransaction,
+  saveCategory,
+  saveTransaction as storeSaveTransaction,
   setAccountClosed,
 } from '../../src/lib/transactionStore.js';
 import {
@@ -29,12 +34,47 @@ import {
 import {
   PARTNER,
   buildAdjustmentTransaction,
+  indexById,
+  joinTransaction,
 } from '../../src/lib/transactions.js';
 
 let testEnv;
 let db;
 const uid = OWNER;
 let ids; // account name -> id
+let catIds; // category name -> id (made up; analytics only need the id)
+const catId = (name) => (catIds[name] ??= `cat${Object.keys(catIds).length}`);
+
+// Tests read best with names; the app stores ids. Names become ids here,
+// as the form's pickers do, and analytics keys turn back into names below.
+const toIds = ({ category, source, destination, ...tx }) => {
+  const accountId = (name) =>
+    name === PARTNER || name == null ? (name ?? null) : ids[name];
+  return {
+    ...tx,
+    categoryId: tx.categoryId ?? catId(category),
+    sourceId: 'sourceId' in tx ? tx.sourceId : accountId(source),
+    destinationId:
+      'destinationId' in tx ? tx.destinationId : accountId(destination),
+  };
+};
+const saveTransaction = (db, uid, tx) =>
+  storeSaveTransaction(db, uid, toIds(tx));
+const withCategoryNames = (data) => {
+  const names = Object.fromEntries(
+    Object.entries(catIds).map(([name, id]) => [id, name])
+  );
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [
+      key,
+      key.endsWith('CategoryTotals')
+        ? Object.fromEntries(
+            Object.entries(value).map(([id, v]) => [names[id] ?? id, v])
+          )
+        : value,
+    ])
+  );
+};
 
 beforeAll(async () => {
   testEnv = await createTestEnv();
@@ -50,6 +90,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await testEnv.clearFirestore();
   ids = {};
+  catIds = {};
   const seed = [
     { name: 'HDFC', type: 'Bank', balance: 1000 },
     { name: 'Amex', type: 'Credit Card', balance: 0 },
@@ -72,13 +113,19 @@ const storedTx = async (id) =>
   (await getDoc(doc(db, 'users', uid, 'transactions', id))).data();
 
 const monthly = async (monthId) =>
-  analyticsFromStored(
-    (await getDoc(doc(db, 'analytics', uid, MONTHLY_ANALYTICS, monthId))).data()
+  withCategoryNames(
+    analyticsFromStored(
+      (
+        await getDoc(doc(db, 'analytics', uid, MONTHLY_ANALYTICS, monthId))
+      ).data()
+    )
   );
 
 const daily = async (dayId) =>
-  analyticsFromStored(
-    (await getDoc(doc(db, 'analytics', uid, DAILY_ANALYTICS, dayId))).data()
+  withCategoryNames(
+    analyticsFromStored(
+      (await getDoc(doc(db, 'analytics', uid, DAILY_ANALYTICS, dayId))).data()
+    )
   );
 
 const transactionCount = async () =>
@@ -104,14 +151,17 @@ describe('creating transactions', () => {
     const id = await saveTransaction(db, uid, expense());
 
     const stored = await storedTx(id);
-    expect(stored).toMatchObject({
+    expect(stored).toEqual({
       type: 'Expense',
-      amountPaise: 10000,
-      source: 'HDFC',
+      categoryId: catId('Food'),
       sourceId: ids.HDFC,
-      involvedAccounts: ['HDFC'],
+      destinationId: null,
+      date: stored.date,
+      notes: '',
+      amountPaise: 10000,
+      splitAmountPaise: 0,
+      involvedAccountIds: [ids.HDFC],
     });
-    expect(stored).not.toHaveProperty('amount');
     expect(stored.date.toDate()).toEqual(jan5);
     expect(await balanceOf('HDFC')).toBe(900);
 
@@ -174,12 +224,27 @@ describe('creating transactions', () => {
   });
 
   it('brings an account to its real balance with an adjustment', async () => {
-    await saveTransaction(
+    const categories = await ensureAdjustmentCategories(db, uid);
+    const id = await saveTransaction(
       db,
       uid,
-      buildAdjustmentTransaction({ name: 'HDFC' }, -75)
+      buildAdjustmentTransaction(
+        { id: ids.HDFC, name: 'HDFC' },
+        -75,
+        categories
+      )
     );
     expect(await balanceOf('HDFC')).toBe(925);
+    const adjustment = categories.find(
+      (c) => c.adjustment && c.transactionType === 'Expense'
+    );
+    expect(adjustment).toMatchObject({
+      name: 'Expense Adjustment',
+      hidden: true,
+    });
+    expect((await storedTx(id)).categoryId).toBe(adjustment.id);
+    // Made once, then reused.
+    expect(await ensureAdjustmentCategories(db, uid)).toHaveLength(2);
   });
 });
 
@@ -367,12 +432,10 @@ describe('joint accounts', () => {
     const id = await saveTransaction(db, uid, fund(PARTNER, 6000));
     const stored = await storedTx(id);
     expect(stored).toMatchObject({
-      source: null,
       sourceId: null,
-      destination: 'Joint',
       destinationId: ids.Joint,
       splitwiseAmountPaise: -300000,
-      involvedAccounts: ['Joint', 'Splitwise'],
+      involvedAccountIds: [ids.Joint, ids.Splitwise],
     });
   });
 
@@ -424,16 +487,17 @@ describe('joint accounts', () => {
 
   it('adjusts a joint account by the full difference and counts your share', async () => {
     await saveTransaction(db, uid, fund(PARTNER, 1000));
-    const joint = { name: 'Joint', myShare: 0.5 };
+    const joint = { id: ids.Joint, name: 'Joint', myShare: 0.5 };
+    const categories = await ensureAdjustmentCategories(db, uid);
     await saveTransaction(
       db,
       uid,
-      buildAdjustmentTransaction(joint, 200, jan5)
+      buildAdjustmentTransaction(joint, 200, categories, jan5)
     );
     await saveTransaction(
       db,
       uid,
-      buildAdjustmentTransaction(joint, -50, jan5)
+      buildAdjustmentTransaction(joint, -50, categories, jan5)
     );
 
     expect(await balanceOf('Joint')).toBe(1150);
@@ -517,48 +581,44 @@ describe('accounts by id', () => {
     expect(await balanceOf('HDFC')).toBe(1000);
   });
 
-  it('copies a rename onto existing transactions, including the account filter', async () => {
-    const a = await saveTransaction(db, uid, expense({ splitAmount: 20 }));
-    const b = await saveTransaction(db, uid, {
-      type: 'Transfer',
-      amount: 50,
-      category: 'Move',
-      source: 'Amex',
-      destination: 'HDFC',
-      date: jan5,
-    });
-    const untouched = await saveTransaction(
-      db,
-      uid,
-      expense({ source: 'Amex' })
-    );
+  it('renames in one write: transactions keep the id and show the new name', async () => {
+    const id = await saveTransaction(db, uid, expense({ splitAmount: 20 }));
+    const before = await storedTx(id);
     await saveAccount(db, uid, {
       id: ids.HDFC,
       name: 'HDFC Savings',
       type: 'Bank',
     });
 
-    expect(await storedTx(a)).toMatchObject({
-      source: 'HDFC Savings',
-      involvedAccounts: ['HDFC Savings', 'Splitwise'],
-    });
-    expect(await storedTx(b)).toMatchObject({
-      source: 'Amex',
-      destination: 'HDFC Savings',
-      involvedAccounts: ['Amex', 'HDFC Savings'],
-    });
-    expect((await storedTx(untouched)).involvedAccounts).toEqual(['Amex']);
+    expect(await storedTx(id)).toEqual(before);
+    const accounts = (
+      await getDocs(collection(db, 'users', uid, 'accounts'))
+    ).docs.map((d) => ({ id: d.id, ...d.data() }));
+    expect(joinTransaction(before, indexById(accounts), {}).source).toBe(
+      'HDFC Savings'
+    );
   });
 
-  it('renames the Splitwise account on transactions that only split into it', async () => {
-    const id = await saveTransaction(db, uid, expense({ splitAmount: 20 }));
-    await saveAccount(db, uid, {
-      id: ids.Splitwise,
-      name: 'SW',
-      type: 'Splitwise',
+  it('deletes only accounts no transaction uses, and never Splitwise', async () => {
+    await saveTransaction(db, uid, expense({ source: 'Amex' }));
+    await expect(deleteAccounts(db, uid, [ids.Amex])).rejects.toThrow(
+      ACCOUNT_IN_USE
+    );
+    await expect(deleteAccounts(db, uid, [ids.Splitwise])).rejects.toThrow(
+      'Splitwise'
+    );
+    const spare = await saveAccount(db, uid, {
+      name: 'Spare',
+      type: 'Wallet',
+      balance: 0,
     });
-
-    expect((await storedTx(id)).involvedAccounts).toEqual(['HDFC', 'SW']);
+    await deleteAccounts(db, uid, [spare]);
+    expect(
+      (await getDoc(doc(db, 'users', uid, 'accounts', spare))).exists()
+    ).toBe(false);
+    expect(
+      (await getDoc(doc(db, 'users', uid, 'accounts', ids.Amex))).exists()
+    ).toBe(true);
   });
 
   it('creates accounts with a paise balance and, for joint accounts, myShare', async () => {
@@ -639,13 +699,13 @@ describe('archiving old transactions', () => {
     const txs = await allTransactions();
     expect(txs).toHaveLength(3);
     expect(txs.find((t) => t.id === recentId)).toBeTruthy();
-    const food = txs.find((t) => t.archived && t.category === 'Food');
+    const food = txs.find((t) => t.archived && t.categoryId === catId('Food'));
     expect(food).toMatchObject({
       amountPaise: 18000,
       splitAmountPaise: 2000,
       archivedCount: 3,
       sourceId: ids.HDFC,
-      involvedAccounts: ['HDFC', 'Splitwise'],
+      involvedAccountIds: [ids.HDFC, ids.Splitwise],
     });
     expect(food.date.toDate()).toEqual(new Date('2026-04-01T00:00:00+05:30'));
 
@@ -692,7 +752,7 @@ describe('archiving old transactions', () => {
       ARCHIVED_READ_ONLY
     );
     await expect(
-      saveTransaction(db, uid, { ...expense(), id: summary.id })
+      saveTransaction(db, uid, expense({ id: summary.id }))
     ).rejects.toThrow(ARCHIVED_READ_ONLY);
     expect(await transactionCount()).toBe(1);
   });
@@ -733,5 +793,55 @@ describe('closing accounts', () => {
     await expect(
       setAccountClosed(db, uid, ids.Splitwise, true)
     ).rejects.toThrow('Splitwise');
+  });
+});
+
+describe('categories', () => {
+  const categoryDoc = async (id) =>
+    (await getDoc(doc(db, 'users', uid, 'categories', id))).data();
+
+  it('renames in one write and keeps the type', async () => {
+    const id = await saveCategory(db, uid, {
+      name: 'Food',
+      transactionType: 'Expense',
+    });
+    const txId = await saveTransaction(db, uid, expense({ categoryId: id }));
+    await saveCategory(db, uid, {
+      id,
+      name: ' Dining ',
+      transactionType: 'Income', // ignored: the type is fixed
+    });
+
+    expect(await categoryDoc(id)).toEqual({
+      name: 'Dining',
+      transactionType: 'Expense',
+    });
+    expect((await storedTx(txId)).categoryId).toBe(id);
+    expect((await monthly('2026-01')).expenseCategoryTotals).toEqual({
+      [id]: 100,
+    });
+  });
+
+  it('refuses a second visible category with the same name and type', async () => {
+    const food = await saveCategory(db, uid, {
+      name: 'Food',
+      transactionType: 'Expense',
+    });
+    await expect(
+      saveCategory(db, uid, { name: 'food', transactionType: 'Expense' })
+    ).rejects.toThrow('already');
+    // Other types, and hidden categories, don't clash.
+    await saveCategory(db, uid, { name: 'Food', transactionType: 'Income' });
+    await hideCategories(db, uid, [food]);
+    await saveCategory(db, uid, { name: 'Food', transactionType: 'Expense' });
+  });
+
+  it('hides instead of deleting', async () => {
+    const id = await saveCategory(db, uid, {
+      name: 'Old',
+      transactionType: 'Expense',
+    });
+    await hideCategories(db, uid, [id]);
+    expect(await categoryDoc(id)).toMatchObject({ name: 'Old', hidden: true });
   });
 });
