@@ -19,9 +19,11 @@ import {
   limit,
 } from 'firebase/firestore';
 import {
+  ARCHIVED_READ_ONLY,
   saveAccount,
   saveTransaction,
   deleteTransactions,
+  setAccountClosed,
 } from './lib/transactionStore.js';
 import { accountConverter, transactionConverter } from './lib/money.js';
 import { AppDataContext } from './context/appData.js';
@@ -41,6 +43,7 @@ import { AccountsPage } from './pages/AccountsPage.jsx';
 import { CategoriesPage } from './pages/CategoriesPage.jsx';
 import { AddAccountPage } from './pages/AddAccountPage.jsx';
 import { AddCategoryPage } from './pages/AddCategoryPage.jsx';
+import { CleanUpPage } from './pages/CleanUpPage.jsx';
 import { ConfirmationModal } from './components/ConfirmationModal.jsx';
 import { Spinner } from './components/Spinner.jsx';
 import { ErrorSnackbar } from './components/ErrorSnackbar.jsx';
@@ -51,7 +54,13 @@ function App() {
 
   // Data states
   const [transactions, setTransactions] = useState([]);
-  const [accounts, setAccounts] = useState([]);
+  const [allAccounts, setAllAccounts] = useState([]);
+  // Closed accounts are hidden everywhere except the Accounts page and the
+  // History filter, where old transactions still name them.
+  const accounts = useMemo(
+    () => allAccounts.filter((a) => !a.closed),
+    [allAccounts]
+  );
   const [categories, setCategories] = useState([]);
   const [sheetConfig, setSheetConfig] = useState({ isOpen: false });
   const [confirmationConfig, setConfirmationConfig] = useState({
@@ -78,7 +87,7 @@ function App() {
   useEffect(() => {
     if (!user) {
       setTransactions([]);
-      setAccounts([]);
+      setAllAccounts([]);
       setCategories([]);
       return;
     }
@@ -100,7 +109,7 @@ function App() {
       orderBy('name')
     );
     const accUnsub = onSnapshot(accQuery, (snapshot) =>
-      setAccounts(snapshot.docs.map((doc) => doc.data()))
+      setAllAccounts(snapshot.docs.map((doc) => doc.data()))
     );
     const catQuery = query(collection(db, 'users', user.uid, 'categories'));
     const catUnsub = onSnapshot(catQuery, (snapshot) =>
@@ -143,25 +152,39 @@ function App() {
     []
   );
 
+  const showConfirmation = useCallback(
+    ({ title, message, confirmText, onConfirm }) => {
+      setConfirmationConfig({ isOpen: true, title, message, confirmText });
+      setConfirmCallback(() => onConfirm);
+    },
+    []
+  );
+
   const appData = useMemo(
     () => ({
       user,
       accounts,
+      allAccounts,
       categories,
       recentTransactions: transactions,
       showError,
       openSelectionSheet,
+      showConfirmation,
     }),
-    [user, accounts, categories, transactions, showError, openSelectionSheet]
+    [
+      user,
+      accounts,
+      allAccounts,
+      categories,
+      transactions,
+      showError,
+      openSelectionSheet,
+      showConfirmation,
+    ]
   );
 
   const closeSelectionSheet = () => {
     setSheetConfig({ isOpen: false });
-  };
-
-  const showConfirmation = ({ title, message, confirmText, onConfirm }) => {
-    setConfirmationConfig({ isOpen: true, title, message, confirmText });
-    setConfirmCallback(() => onConfirm);
   };
 
   const handleConfirm = () => {
@@ -182,6 +205,16 @@ function App() {
     } catch (error) {
       console.error('Account save failed: ', error);
       showError('Failed to save account. Please try again.');
+    }
+  };
+
+  const handleSetAccountClosed = async (id, closed) => {
+    try {
+      await setAccountClosed(db, user.uid, id, closed);
+      handleBack();
+    } catch (error) {
+      console.error('Account close failed: ', error);
+      showError(error.message || 'Failed to update account.');
     }
   };
 
@@ -234,7 +267,11 @@ function App() {
       await deleteTransactions(db, user.uid, ids);
     } catch (error) {
       console.error('Transaction delete failed: ', error);
-      showError('Failed to delete transaction(s). Please try again.');
+      showError(
+        error.message === ARCHIVED_READ_ONLY
+          ? ARCHIVED_READ_ONLY
+          : 'Failed to delete transaction(s). Please try again.'
+      );
       throw error;
     }
   };
@@ -352,6 +389,7 @@ function App() {
               element={
                 <AddAccountPage
                   onSave={handleSaveAccount}
+                  onSetClosed={handleSetAccountClosed}
                   onBack={handleBack}
                   onDelete={(id) =>
                     showConfirmation({
@@ -408,6 +446,10 @@ function App() {
                   }
                 />
               }
+            />
+            <Route
+              path="/clean-up"
+              element={<CleanUpPage onBack={handleBack} />}
             />
             <Route
               path="/adjustment"

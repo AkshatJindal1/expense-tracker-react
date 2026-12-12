@@ -4,6 +4,7 @@
 // stored in whole paise with account ids (see money.js).
 import {
   collection,
+  deleteField,
   doc,
   getDocs,
   increment,
@@ -20,8 +21,13 @@ import {
   computeTransactionEffects,
 } from './transactions.js';
 import { DAILY_ANALYTICS, MONTHLY_ANALYTICS, toPaise } from './money.js';
+import { archiveCutoff, findInactiveAccounts, planArchive } from './archive.js';
 
 const BATCH_LIMIT = 400;
+
+// Reverting a summary row would not match the analytics its originals wrote.
+export const ARCHIVED_READ_ONLY =
+  'Archived summaries cannot be edited or deleted.';
 
 /**
  * The document to store for a transaction entered in rupees with account
@@ -120,6 +126,7 @@ export const saveTransaction = async (db, uid, transactionData) => {
     await runTransaction(db, async (t) => {
       const snap = await t.get(txRef);
       if (!snap.exists()) throw new Error('Transaction does not exist!');
+      if (snap.data().archived) throw new Error(ARCHIVED_READ_ONLY);
       applyTransactionEffects(t, db, uid, snap.data(), -1, accounts);
       applyTransactionEffects(t, db, uid, finalData, 1, accounts);
       t.set(txRef, finalData); // replace, so dropped fields (myShare...) go
@@ -145,6 +152,9 @@ export const deleteTransactions = async (db, uid, ids) => {
   await runTransaction(db, async (t) => {
     const refs = ids.map((id) => doc(db, 'users', uid, 'transactions', id));
     const snaps = await Promise.all(refs.map((ref) => t.get(ref)));
+    if (snaps.some((snap) => snap.exists() && snap.data().archived)) {
+      throw new Error(ARCHIVED_READ_ONLY);
+    }
     snaps.forEach((snap, i) => {
       if (!snap.exists()) return;
       t.delete(refs[i]);
@@ -205,4 +215,113 @@ export const saveAccount = async (db, uid, accountData) => {
     await batch.commit();
   }
   return id;
+};
+
+// --- Clean-up: archiving old transactions, closing unused accounts ---
+
+const storedDocs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+/**
+ * Reads every transaction before the archive cutoff and works out what
+ * archiving would do (see planArchive). Writes nothing. `docs` are the
+ * stored transactions, for a backup before applying.
+ */
+export const loadArchivePlan = async (db, uid, now = new Date()) => {
+  const { cutoff, monthId } = archiveCutoff(now);
+  const snap = await getDocs(
+    query(
+      collection(db, 'users', uid, 'transactions'),
+      where('date', '<', cutoff)
+    )
+  );
+  const docs = storedDocs(snap);
+  return { cutoff, monthId, docs, plan: planArchive(docs) };
+};
+
+/**
+ * Replaces each group's transactions with its summary row. Balances and
+ * analytics are left alone: the summary carries the same totals. Groups go
+ * in chunks, each one Firestore transaction that re-reads its documents
+ * first; a group whose documents changed or went since the plan was made is
+ * skipped (run the plan again). Returns { archived, skipped } group counts.
+ */
+export const applyArchivePlan = async (db, uid, plan) => {
+  const txRef = (id) => doc(db, 'users', uid, 'transactions', id);
+  const chunks = [];
+  let chunk = [];
+  let writes = 0;
+  for (const group of plan.groups) {
+    const size = group.deleteIds.length + 1;
+    if (chunk.length > 0 && writes + size > BATCH_LIMIT) {
+      chunks.push(chunk);
+      chunk = [];
+      writes = 0;
+    }
+    chunk.push(group);
+    writes += size;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+
+  let archived = 0;
+  let skipped = 0;
+  for (const groups of chunks) {
+    const result = await runTransaction(db, async (t) => {
+      const counts = { archived: 0, skipped: 0 };
+      const snapsByGroup = [];
+      for (const group of groups) {
+        snapsByGroup.push(
+          await Promise.all(group.deleteIds.map((id) => t.get(txRef(id))))
+        );
+      }
+      groups.forEach((group, i) => {
+        const snaps = snapsByGroup[i];
+        if (!snaps.every((snap) => snap.exists())) {
+          counts.skipped += 1;
+          return;
+        }
+        for (const snap of snaps) t.delete(snap.ref);
+        t.set(doc(collection(db, 'users', uid, 'transactions')), group.summary);
+        counts.archived += 1;
+      });
+      return counts;
+    });
+    archived += result.archived;
+    skipped += result.skipped;
+  }
+  return { archived, skipped };
+};
+
+/**
+ * Open accounts with no transactions since the archive cutoff, as stored:
+ * { closable, withBalance } (see findInactiveAccounts). Writes nothing.
+ */
+export const loadInactiveAccounts = async (db, uid, now = new Date()) => {
+  const { cutoff } = archiveCutoff(now);
+  const [accounts, recentSnap] = await Promise.all([
+    fetchAccounts(db, uid),
+    getDocs(
+      query(
+        collection(db, 'users', uid, 'transactions'),
+        where('date', '>=', cutoff)
+      )
+    ),
+  ]);
+  return findInactiveAccounts(accounts, storedDocs(recentSnap));
+};
+
+/**
+ * Closes (hides) or reopens an account. Closed accounts stay in Firestore so
+ * transactions and summaries that name them keep working. Only an account
+ * with a zero balance can be closed; the balance is checked as stored.
+ */
+export const setAccountClosed = async (db, uid, accountId, closed) => {
+  const ref = doc(db, 'users', uid, 'accounts', accountId);
+  await runTransaction(db, async (t) => {
+    const snap = await t.get(ref);
+    if (!snap.exists()) throw new Error('Account does not exist.');
+    if (closed && snap.data().balancePaise !== 0) {
+      throw new Error('Only an account with a zero balance can be closed.');
+    }
+    t.update(ref, { closed: closed ? true : deleteField() });
+  });
 };

@@ -10,7 +10,7 @@ import { useLocation } from 'react-router-dom';
 import { useAppData } from '../context/appData.js';
 import { parseSharePercent } from '../lib/transactions.js';
 
-export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
+export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
   const { openSelectionSheet } = useAppData();
   const location = useLocation();
   const initialData = location.state?.initialData;
@@ -26,6 +26,8 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
   const [errors, setErrors] = useState({});
 
   const share = parseSharePercent(sharePercent);
+  const canClose =
+    isEditing && Math.round((initialData.balance || 0) * 100) === 0;
 
   const validate = () => {
     const newErrors = {};
@@ -161,6 +163,33 @@ export const AddAccountPage = ({ onSave, onBack, onDelete }) => {
           />
         )}
       </div>
+      {isEditing && (
+        <div className="mt-6 rounded-m3-lg bg-surface-container-low px-4 py-3 flex items-center gap-4">
+          <span className="material-symbols-outlined text-on-surface-variant">
+            {initialData.closed ? 'unarchive' : 'archive'}
+          </span>
+          <span className="flex-grow">
+            <span className="block text-body-lg">
+              {initialData.closed ? 'Closed account' : 'Close account'}
+            </span>
+            <span className="block text-body-sm text-on-surface-variant">
+              {initialData.closed
+                ? 'Hidden from pickers and the home page. Reopen to use it again.'
+                : canClose
+                  ? 'Hide it from pickers and the home page. Its transactions stay.'
+                  : 'Bring the balance to zero first (Adjust balances).'}
+            </span>
+          </span>
+          <button
+            type="button"
+            disabled={!initialData.closed && !canClose}
+            onClick={() => onSetClosed(initialData.id, !initialData.closed)}
+            className="h-10 px-4 shrink-0 rounded-full bg-secondary-container text-on-secondary-container text-label-lg disabled:opacity-40"
+          >
+            {initialData.closed ? 'Reopen' : 'Close'}
+          </button>
+        </div>
+      )}
       <PageFab icon="save" label="Save account" onClick={handleSave} />
     </div>
   );

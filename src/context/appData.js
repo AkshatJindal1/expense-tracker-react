@@ -9,12 +9,16 @@ import { createContext, useContext } from 'react';
  *
  * @typedef {object} AppData
  * @property {import('firebase/auth').User} user
- * @property {Account[]} accounts  all accounts, sorted by name (rupees)
+ * @property {Account[]} accounts  open accounts, sorted by name (rupees)
+ * @property {Account[]} allAccounts  also the closed ones; for screens that
+ *   show old transactions (History) or manage accounts
  * @property {{id: string, name: string, transactionType: string}[]} categories
  * @property {Transaction[]} recentTransactions  the 10 most recent (rupees)
  * @property {(message: string) => void} showError
  * @property {(title: string, items: any[], currentValue: any,
  *   onSelect: (value: any) => void) => void} openSelectionSheet
+ * @property {(config: {title: string, message: string, confirmText: string,
+ *   onConfirm: () => void}) => void} showConfirmation
  */
 
 /** @type {import('react').Context<AppData | null>} */

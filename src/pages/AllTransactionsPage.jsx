@@ -27,6 +27,7 @@ import {
   formatDayHeading,
   getAnalyticsIds,
 } from '../lib/transactions.js';
+import { formatMonth } from '../lib/archive.js';
 import { Spinner } from '../components/Spinner.jsx';
 import { transactionConverter } from '../lib/money.js';
 import { useAppData } from '../context/appData.js';
@@ -35,7 +36,13 @@ import { db } from '../firebase.js';
 const PAGE_SIZE = 25;
 
 export const AllTransactionsPage = ({ onEdit, onDelete }) => {
-  const { user, accounts, openSelectionSheet, showError } = useAppData();
+  // Old transactions may name closed accounts, so filter by all of them.
+  const {
+    user,
+    allAccounts: accounts,
+    openSelectionSheet,
+    showError,
+  } = useAppData();
   const [transactions, setTransactions] = useState([]);
   const [lastVisible, setLastVisible] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -221,8 +228,10 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     if (sort.by !== 'date') return { all: filteredTransactions };
 
     return filteredTransactions.reduce((acc, tx) => {
-      // Same calendar days (APP_TIME_ZONE) as the analytics.
-      const dateKey = getAnalyticsIds(tx.date.toDate()).dayId;
+      // Same calendar days (APP_TIME_ZONE) as the analytics. Archived
+      // summaries stand for a whole month.
+      const { dayId, monthId } = getAnalyticsIds(tx.date.toDate());
+      const dateKey = tx.archived ? `archived-${monthId}` : dayId;
       if (!acc[dateKey]) acc[dateKey] = [];
       acc[dateKey].push(tx);
       return acc;
@@ -230,6 +239,8 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
   }, [filteredTransactions, sort.by]);
 
   const handleCardClick = (tx) => {
+    // Summaries are read-only: see src/lib/archive.js.
+    if (tx.archived) return;
     if (isSelecting) {
       const newIds = new Set(selectedIds);
       if (newIds.has(tx.id)) newIds.delete(tx.id);
@@ -438,7 +449,9 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
                   {/* Sorted by amount: one ungrouped list, no date heading. */}
                   {sort.by === 'date' && (
                     <h3 className="text-label-lg text-on-surface-variant mt-4 mb-2 px-1">
-                      {formatDayHeading(dateKey)}
+                      {dateKey.startsWith('archived-')
+                        ? `${formatMonth(dateKey.slice(9))} · monthly summary`
+                        : formatDayHeading(dateKey)}
                     </h3>
                   )}
                   <div className="space-y-2">

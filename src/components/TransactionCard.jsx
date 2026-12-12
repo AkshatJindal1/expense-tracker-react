@@ -79,10 +79,19 @@ export const TransactionCard = ({
         <p className="text-body-sm text-on-surface-variant break-words">
           {detailString}
         </p>
-        {tx.notes && (
-          <p className="text-body-sm text-on-surface-variant italic mt-0.5 break-words">
+        {tx.archived ? (
+          <p className="text-body-sm text-on-surface-variant mt-0.5 flex items-center gap-1">
+            <span className="material-symbols-outlined text-[16px]">
+              inventory_2
+            </span>
             {tx.notes}
           </p>
+        ) : (
+          tx.notes && (
+            <p className="text-body-sm text-on-surface-variant italic mt-0.5 break-words">
+              {tx.notes}
+            </p>
+          )
         )}
       </div>
 

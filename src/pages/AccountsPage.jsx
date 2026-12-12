@@ -12,7 +12,15 @@ import { AccountCard } from '../components/AccountCard';
 import { useAppData } from '../context/appData.js';
 
 export const AccountsPage = ({ onBack, onAddNew, onEdit, onDelete }) => {
-  const { accounts } = useAppData();
+  const { allAccounts } = useAppData();
+  const accounts = useMemo(
+    () => allAccounts.filter((a) => !a.closed),
+    [allAccounts]
+  );
+  const closedAccounts = useMemo(
+    () => allAccounts.filter((a) => a.closed),
+    [allAccounts]
+  );
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
 
@@ -95,6 +103,22 @@ export const AccountsPage = ({ onBack, onAddNew, onEdit, onDelete }) => {
             </div>
           </section>
         ))}
+        {closedAccounts.length > 0 && (
+          <section>
+            <SectionHeading>Closed</SectionHeading>
+            <div className="space-y-2 opacity-70">
+              {closedAccounts.map((acc) => (
+                <AccountCard
+                  key={acc.id}
+                  account={acc}
+                  isSelecting={isSelecting}
+                  isSelected={selectedIds.has(acc.id)}
+                  onClick={handleCardClick}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {!isSelecting && (

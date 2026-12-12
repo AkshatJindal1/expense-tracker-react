@@ -11,9 +11,14 @@ import {
 } from 'firebase/firestore';
 import { OWNER, createTestEnv } from './emulator.js';
 import {
+  ARCHIVED_READ_ONLY,
+  applyArchivePlan,
   deleteTransactions,
+  loadArchivePlan,
+  loadInactiveAccounts,
   saveAccount,
   saveTransaction,
+  setAccountClosed,
 } from '../../src/lib/transactionStore.js';
 import {
   DAILY_ANALYTICS,
@@ -583,5 +588,146 @@ describe('analytics dates', () => {
     );
     expect((await daily('2026-01-31')).totalExpense).toBe(100);
     expect((await monthly('2026-01')).totalExpense).toBe(100);
+  });
+});
+
+describe('archiving old transactions', () => {
+  // "Today" is 12 Dec 2026, so everything before 1 June 2026 is archived.
+  const now = new Date('2026-12-12T10:00:00+05:30');
+  const april = (day) => new Date(`2026-04-${day}T10:00:00+05:30`);
+
+  const allTransactions = async () =>
+    (await getDocs(collection(db, 'users', uid, 'transactions'))).docs.map(
+      (d) => ({ id: d.id, ...d.data() })
+    );
+
+  it('replaces old transactions with summaries and keeps balances and analytics', async () => {
+    await saveTransaction(db, uid, expense({ amount: 100, date: april('03') }));
+    await saveTransaction(
+      db,
+      uid,
+      expense({ amount: 50, splitAmount: 20, date: april('09') })
+    );
+    await saveTransaction(db, uid, expense({ amount: 30, date: april('15') }));
+    await saveTransaction(
+      db,
+      uid,
+      expense({ amount: 10, category: 'Travel', date: april('20') })
+    );
+    const recentId = await saveTransaction(
+      db,
+      uid,
+      expense({ amount: 5, date: new Date('2026-06-02T10:00:00+05:30') })
+    );
+    const before = {
+      hdfc: await balanceOf('HDFC'),
+      splitwise: await balanceOf('Splitwise'),
+      month: await monthly('2026-04'),
+      day: await daily('2026-04-03'),
+    };
+
+    const { plan, docs, monthId } = await loadArchivePlan(db, uid, now);
+    expect(monthId).toBe('2026-06');
+    expect(docs).toHaveLength(4);
+    expect(plan).toMatchObject({ before: 4, after: 2 });
+
+    expect(await applyArchivePlan(db, uid, plan)).toEqual({
+      archived: 2,
+      skipped: 0,
+    });
+
+    const txs = await allTransactions();
+    expect(txs).toHaveLength(3);
+    expect(txs.find((t) => t.id === recentId)).toBeTruthy();
+    const food = txs.find((t) => t.archived && t.category === 'Food');
+    expect(food).toMatchObject({
+      amountPaise: 18000,
+      splitAmountPaise: 2000,
+      archivedCount: 3,
+      sourceId: ids.HDFC,
+      involvedAccounts: ['HDFC', 'Splitwise'],
+    });
+    expect(food.date.toDate()).toEqual(new Date('2026-04-01T00:00:00+05:30'));
+
+    expect(await balanceOf('HDFC')).toBe(before.hdfc);
+    expect(await balanceOf('Splitwise')).toBe(before.splitwise);
+    expect(await monthly('2026-04')).toEqual(before.month);
+    expect(await daily('2026-04-03')).toEqual(before.day);
+
+    // A second run has nothing to do.
+    const again = await loadArchivePlan(db, uid, now);
+    expect(again.plan.groups).toEqual([]);
+  });
+
+  it('skips a group whose transactions changed since the plan', async () => {
+    const a = await saveTransaction(db, uid, expense({ date: april('03') }));
+    await saveTransaction(db, uid, expense({ date: april('04') }));
+    await saveTransaction(
+      db,
+      uid,
+      expense({ category: 'Travel', date: april('05') })
+    );
+    const { plan } = await loadArchivePlan(db, uid, now);
+    await deleteTransactions(db, uid, [a]);
+
+    expect(await applyArchivePlan(db, uid, plan)).toEqual({
+      archived: 1,
+      skipped: 1,
+    });
+    // Running again picks up the rest.
+    const { plan: rest } = await loadArchivePlan(db, uid, now);
+    await applyArchivePlan(db, uid, rest);
+    const txs = await allTransactions();
+    expect(txs).toHaveLength(2);
+    expect(txs.every((t) => t.archived)).toBe(true);
+  });
+
+  it('refuses to edit or delete a summary', async () => {
+    await saveTransaction(db, uid, expense({ date: april('03') }));
+    const { plan } = await loadArchivePlan(db, uid, now);
+    await applyArchivePlan(db, uid, plan);
+    const [summary] = await allTransactions();
+
+    await expect(deleteTransactions(db, uid, [summary.id])).rejects.toThrow(
+      ARCHIVED_READ_ONLY
+    );
+    await expect(
+      saveTransaction(db, uid, { ...expense(), id: summary.id })
+    ).rejects.toThrow(ARCHIVED_READ_ONLY);
+    expect(await transactionCount()).toBe(1);
+  });
+});
+
+describe('closing accounts', () => {
+  const now = new Date('2026-12-12T10:00:00+05:30');
+
+  it('lists unused accounts, split by balance', async () => {
+    await saveTransaction(
+      db,
+      uid,
+      expense({ date: new Date('2026-11-01T10:00:00+05:30') })
+    );
+    // Amex was last used before the cutoff; Joint never.
+    await saveTransaction(
+      db,
+      uid,
+      expense({ source: 'Amex', date: new Date('2026-03-01T10:00:00+05:30') })
+    );
+    const { closable, withBalance } = await loadInactiveAccounts(db, uid, now);
+    expect(closable.map((a) => a.name).sort()).toEqual(['Joint', 'Splitwise']);
+    expect(withBalance.map((a) => a.name)).toEqual(['Amex']); // owes 100
+  });
+
+  it('closes only zero-balance accounts, and reopens them', async () => {
+    await setAccountClosed(db, uid, ids.Amex, true);
+    const ref = doc(db, 'users', uid, 'accounts', ids.Amex);
+    expect((await getDoc(ref)).data().closed).toBe(true);
+
+    await setAccountClosed(db, uid, ids.Amex, false);
+    expect((await getDoc(ref)).data()).not.toHaveProperty('closed');
+
+    await expect(setAccountClosed(db, uid, ids.HDFC, true)).rejects.toThrow(
+      'zero balance'
+    );
   });
 });

@@ -45,8 +45,11 @@ function buildOrderedItems(allItems, topKeys) {
 }
 
 export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
+  // Pickers offer open accounts; lookups use all, since an old transaction
+  // being edited may name a closed one.
   const {
-    accounts,
+    accounts: openAccounts,
+    allAccounts: accounts,
     categories,
     recentTransactions: transactions,
     openSelectionSheet,
@@ -241,7 +244,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
   const handleAccountSelect = (setter, currentValue, fieldName, isSource) => {
     const topKeys = isSource ? topSources : topDestinations;
 
-    const accountItems = accounts
+    const accountItems = openAccounts
       .map((a) => ({
         value: a.name,
         subtext: isJointAccount(a) ? 'Joint Account' : '',

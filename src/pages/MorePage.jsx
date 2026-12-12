@@ -96,6 +96,12 @@ export const MorePage = ({ onSignOut }) => {
           supporting="Match an account to its real balance"
           onClick={() => navigate('/adjustment')}
         />
+        <Row
+          icon="inventory_2"
+          label="Clean up"
+          supporting="Archive old transactions, close unused accounts"
+          onClick={() => navigate('/clean-up')}
+        />
       </div>
 
       <h2 className="text-label-lg text-on-surface-variant mt-6 mb-2 px-1">

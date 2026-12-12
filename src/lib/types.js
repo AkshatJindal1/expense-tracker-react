@@ -29,6 +29,9 @@
  * @property {string[]} involvedAccounts  names, for the account filter
  * @property {Date | import('firebase/firestore').Timestamp} date
  * @property {string} [notes]
+ * @property {boolean} [archived]  a read-only monthly summary of older
+ *   transactions (src/lib/archive.js); dated the 1st of its month
+ * @property {number} [archivedCount]  how many transactions it stands for
  */
 
 /**
@@ -48,6 +51,8 @@
  * @property {'Bank' | 'Credit Card' | 'Wallet' | 'Splitwise'} type
  * @property {number} balance  rupees; the real balance, also for joint accounts
  * @property {number} [myShare]  set (below 1) only on joint accounts
+ * @property {boolean} [closed]  hidden from pickers, home and net worth;
+ *   kept so old transactions still name it. Only at a zero balance.
  */
 
 /**
