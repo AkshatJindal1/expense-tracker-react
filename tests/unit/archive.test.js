@@ -171,6 +171,7 @@ describe('findInactiveAccounts', () => {
     { id: 'rich', name: 'Old Bank', balancePaise: 12345 },
     { id: 'gone', name: 'Gone', balancePaise: 0, closed: true },
     { id: 'sw', name: 'Splitwise', balancePaise: 0 },
+    { id: 'sw2', name: 'Shared IOUs', type: 'Splitwise', balancePaise: 0 },
     { id: 'ui', name: 'UI Wallet', balance: 0 },
   ];
   it('splits unused open accounts by whether they hold money', () => {

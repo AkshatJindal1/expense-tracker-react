@@ -714,7 +714,8 @@ describe('closing accounts', () => {
       expense({ source: 'Amex', date: new Date('2026-03-01T10:00:00+05:30') })
     );
     const { closable, withBalance } = await loadInactiveAccounts(db, uid, now);
-    expect(closable.map((a) => a.name).sort()).toEqual(['Joint', 'Splitwise']);
+    // Splitwise is never offered: splits are recorded on it.
+    expect(closable.map((a) => a.name)).toEqual(['Joint']);
     expect(withBalance.map((a) => a.name)).toEqual(['Amex']); // owes 100
   });
 
@@ -729,5 +730,8 @@ describe('closing accounts', () => {
     await expect(setAccountClosed(db, uid, ids.HDFC, true)).rejects.toThrow(
       'zero balance'
     );
+    await expect(
+      setAccountClosed(db, uid, ids.Splitwise, true)
+    ).rejects.toThrow('Splitwise');
   });
 });

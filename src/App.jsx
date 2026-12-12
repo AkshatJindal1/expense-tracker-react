@@ -219,9 +219,13 @@ function App() {
   };
 
   const performDeleteAccounts = async (ids) => {
-    const promises = ids.map((id) =>
-      deleteDoc(doc(db, 'users', user.uid, 'accounts', id))
+    // Splits are recorded on the Splitwise account; it can't be removed.
+    const splitwiseIds = new Set(
+      allAccounts.filter((a) => a.type === 'Splitwise').map((a) => a.id)
     );
+    const promises = ids
+      .filter((id) => !splitwiseIds.has(id))
+      .map((id) => deleteDoc(doc(db, 'users', user.uid, 'accounts', id)));
     await Promise.all(promises);
   };
 

@@ -319,6 +319,9 @@ export const setAccountClosed = async (db, uid, accountId, closed) => {
   await runTransaction(db, async (t) => {
     const snap = await t.get(ref);
     if (!snap.exists()) throw new Error('Account does not exist.');
+    if (closed && snap.data().type === 'Splitwise') {
+      throw new Error('The Splitwise account cannot be closed.');
+    }
     if (closed && snap.data().balancePaise !== 0) {
       throw new Error('Only an account with a zero balance can be closed.');
     }

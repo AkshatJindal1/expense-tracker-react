@@ -26,6 +26,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
   const [errors, setErrors] = useState({});
 
   const share = parseSharePercent(sharePercent);
+  const isSplitwise = initialData?.type === 'Splitwise';
   const canClose =
     isEditing && Math.round((initialData.balance || 0) * 100) === 0;
 
@@ -64,7 +65,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
         title={isEditing ? 'Edit account' : 'Add account'}
         onBack={onBack}
       >
-        {isEditing && (
+        {isEditing && !isSplitwise && (
           <IconButton
             icon="delete"
             label="Delete account"
@@ -92,9 +93,12 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
           value={type}
           placeholder="Select type"
           onClick={() => {
+            // The app has one Splitwise account, found by its type, so the
+            // type is never offered and that account's type can't change.
+            if (isSplitwise) return;
             openSelectionSheet(
               'Account type',
-              ['Bank', 'Credit Card', 'Wallet', 'Splitwise'],
+              ['Bank', 'Credit Card', 'Wallet'],
               type,
               setType
             );
@@ -163,7 +167,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
           />
         )}
       </div>
-      {isEditing && (
+      {isEditing && !isSplitwise && (
         <div className="mt-6 rounded-m3-lg bg-surface-container-low px-4 py-3 flex items-center gap-4">
           <span className="material-symbols-outlined text-on-surface-variant">
             {initialData.closed ? 'unarchive' : 'archive'}

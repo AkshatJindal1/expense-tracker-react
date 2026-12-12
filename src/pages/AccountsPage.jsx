@@ -35,6 +35,8 @@ export const AccountsPage = ({ onBack, onAddNew, onEdit, onDelete }) => {
 
   const handleCardClick = (account) => {
     if (isSelecting) {
+      // The Splitwise account can't be deleted: splits are recorded on it.
+      if (account.type === 'Splitwise') return;
       const newSelectedIds = new Set(selectedIds);
       if (newSelectedIds.has(account.id)) {
         newSelectedIds.delete(account.id);

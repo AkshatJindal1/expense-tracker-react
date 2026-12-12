@@ -147,8 +147,13 @@ export const findInactiveAccounts = (accounts, recentTxs) => {
     for (const name of tx.involvedAccounts || []) usedNames.add(name);
   }
   const balanceOf = (a) => a.balancePaise ?? Math.round((a.balance || 0) * 100);
+  // The Splitwise account is never closed: splits are recorded on it.
   const inactive = accounts.filter(
-    (a) => !a.closed && !usedIds.has(a.id) && !usedNames.has(a.name)
+    (a) =>
+      !a.closed &&
+      a.type !== 'Splitwise' &&
+      !usedIds.has(a.id) &&
+      !usedNames.has(a.name)
   );
   return {
     closable: inactive.filter((a) => balanceOf(a) === 0),
