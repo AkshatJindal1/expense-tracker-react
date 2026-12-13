@@ -37,6 +37,9 @@ import {
 import { LoginPage } from './pages/LoginPage.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { BottomNav } from './components/BottomNav.jsx';
+import { NavigationRail } from './components/NavigationRail.jsx';
+import { SideSheet } from './components/SideSheet.jsx';
+import { useIsWide } from './hooks/useIsWide.js';
 import { AddTransactionPage } from './pages/AddTransactionPage.jsx';
 import { SelectionSheet } from './components/SelectionSheet.jsx';
 import { AllTransactionsPage } from './pages/AllTransactionsPage.jsx';
@@ -90,6 +93,10 @@ function App() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const isWide = useIsWide();
+  // Wide screens open Add/Edit over the page it came from (the "background"
+  // location, kept in the route state); phones open it as a page.
+  const background = isWide ? location.state?.background : undefined;
 
   // --- Auth & Data Effects ---
   useEffect(() => {
@@ -288,16 +295,29 @@ function App() {
     signOut(auth);
   };
 
-  const handleSaveTransaction = async (transactionData) => {
+  const persistTransaction = async (transactionData) => {
     try {
       await saveTransaction(db, user.uid, transactionData);
-      if (transactionData.id) handleBack();
     } catch (error) {
       console.error('Transaction save failed: ', error);
       showError('Failed to save transaction. Please try again.');
       throw error;
     }
   };
+
+  const handleSaveTransaction = async (transactionData) => {
+    await persistTransaction(transactionData);
+    if (transactionData.id) handleBack();
+  };
+
+  /** Opens the add form, or the edit form for `initialData`. */
+  const openTransactionForm = (initialData) => {
+    const state = { initialData };
+    if (isWide) state.background = location.state?.background ?? location;
+    navigate('/add-transaction', { state });
+  };
+
+  const closeTransactionSheet = () => navigate(-1);
 
   const performDeleteTransactions = async (ids) => {
     try {
@@ -312,6 +332,25 @@ function App() {
       throw error;
     }
   };
+
+  /** Asks, then deletes; `onDone` runs after a successful delete. */
+  const confirmDeleteTransactions = (ids, onDone) =>
+    showConfirmation({
+      title:
+        ids.length === 1
+          ? 'Delete Transaction?'
+          : `Delete ${ids.length} Transactions?`,
+      message: 'This cannot be undone.',
+      confirmText: 'Delete',
+      onConfirm: async () => {
+        try {
+          await performDeleteTransactions(ids);
+          onDone?.();
+        } catch {
+          // performDeleteTransactions has shown the error.
+        }
+      },
+    });
 
   const handleSaveAdjustment = async (accountId, difference) => {
     if (!user) return;
@@ -345,176 +384,204 @@ function App() {
 
   const bottomNavPaths = ['/', '/transactions', '/analytics', '/more'];
   const showBottomNav = bottomNavPaths.includes(location.pathname);
+  // The page shown (behind the sheet, if one is open).
+  const pagePath = (background ?? location).pathname;
+  // Wide screens: these pages lay out across the width; the rest are
+  // centred at a readable width.
+  const fullWidth = ['/', '/transactions', '/analytics'].includes(pagePath);
+  const addingOverHistory =
+    pagePath === '/transactions' && location.pathname === '/add-transaction';
 
   return (
     <AppDataContext.Provider value={appData}>
       <div>
-        {/* Room for the navigation bar and the FAB above it. */}
-        <div className={showBottomNav ? 'pb-40' : 'pb-24'}>
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <HomePage
-                  onNavigate={(path) => navigate(path)}
-                  onEditTxn={(item) =>
-                    navigate('/add-transaction', {
-                      state: { initialData: item },
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/add-transaction"
-              element={
-                <AddTransactionPage
-                  onSave={async (data) => {
-                    await handleSaveTransaction(data);
-                    navigate('/transactions');
-                  }}
-                  onBack={handleBack}
-                  onDelete={(id) =>
-                    showConfirmation({
-                      title: 'Delete Transaction?',
-                      message: 'This cannot be undone.',
-                      confirmText: 'Delete',
-                      onConfirm: async () => {
-                        await performDeleteTransactions([id]);
-                        handleBack();
-                      },
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/transactions"
-              element={
-                <AllTransactionsPage
-                  onEdit={(item) =>
-                    navigate('/add-transaction', {
-                      state: { initialData: item },
-                    })
-                  }
-                  onDelete={(ids) =>
-                    showConfirmation({
-                      title: `Delete ${ids.length} Transaction(s)?`,
-                      message: 'This cannot be undone.',
-                      confirmText: 'Delete',
-                      onConfirm: () => performDeleteTransactions(ids),
-                    })
-                  }
-                />
-              }
-            />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route
-              path="/more"
-              element={<MorePage onSignOut={handleSignOut} />}
-            />
-            <Route
-              path="/accounts"
-              element={
-                <AccountsPage
-                  onBack={handleBack}
-                  onAddNew={() => navigate('/add-account')}
-                  onEdit={(item) =>
-                    navigate('/add-account', { state: { initialData: item } })
-                  }
-                  onDelete={(ids) =>
-                    showConfirmation({
-                      title: `Delete ${ids.length} Account(s)?`,
-                      message:
-                        'Only accounts without transactions can be deleted; close the others instead. This cannot be undone.',
-                      confirmText: 'Delete',
-                      onConfirm: () => performDeleteAccounts(ids),
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/add-account"
-              element={
-                <AddAccountPage
-                  onSave={handleSaveAccount}
-                  onSetClosed={handleSetAccountClosed}
-                  onBack={handleBack}
-                  onDelete={(id) =>
-                    showConfirmation({
-                      title: 'Delete Account?',
-                      message:
-                        'Are you sure you want to delete this account? This action cannot be undone.',
-                      confirmText: 'Delete',
-                      onConfirm: async () => {
-                        if (await performDeleteAccounts([id])) handleBack();
-                      },
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/categories"
-              element={
-                <CategoriesPage
-                  onBack={handleBack}
-                  onAddNew={() => navigate('/add-category')}
-                  onEdit={(item) =>
-                    navigate('/add-category', { state: { initialData: item } })
-                  }
-                  onDelete={(ids) =>
-                    showConfirmation({
-                      title: `Delete ${ids.length} Category(s)?`,
-                      message:
-                        'They disappear from pickers. Existing transactions and analytics keep the name.',
-                      confirmText: 'Delete',
-                      onConfirm: () => performDeleteCategories(ids),
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/add-category"
-              element={
-                <AddCategoryPage
-                  onSave={handleSaveCategory}
-                  onBack={handleBack}
-                  onDelete={(id) =>
-                    showConfirmation({
-                      title: 'Delete Category?',
-                      message:
-                        'It disappears from pickers. Existing transactions and analytics keep the name.',
-                      confirmText: 'Delete',
-                      onConfirm: async () => {
-                        await performDeleteCategories([id]);
-                        handleBack();
-                      },
-                    })
-                  }
-                />
-              }
-            />
-            <Route
-              path="/clean-up"
-              element={<CleanUpPage onBack={handleBack} />}
-            />
-            <Route
-              path="/adjustment"
-              element={
-                <AdjustmentPage
-                  onBack={handleBack}
-                  onSave={handleSaveAdjustment}
-                />
-              }
-            />
-          </Routes>
+        <NavigationRail onAddTransaction={() => openTransactionForm()} />
+        {/* Room for the navigation bar and the FAB above it (phones), or the
+            rail on the left (wide screens). */}
+        <div
+          className={`${showBottomNav ? 'pb-40' : 'pb-24'} lg:pb-8 lg:pl-24`}
+        >
+          <div className={fullWidth ? '' : 'lg:max-w-3xl lg:mx-auto'}>
+            <Routes location={background ?? location}>
+              <Route
+                path="/"
+                element={
+                  <HomePage
+                    onNavigate={(path) => navigate(path)}
+                    onEditTxn={(item) => openTransactionForm(item)}
+                    onAdd={() => openTransactionForm()}
+                  />
+                }
+              />
+              <Route
+                path="/add-transaction"
+                element={
+                  <AddTransactionPage
+                    onSave={async (data) => {
+                      await handleSaveTransaction(data);
+                      navigate('/transactions');
+                    }}
+                    onBack={handleBack}
+                    onDelete={(id) =>
+                      showConfirmation({
+                        title: 'Delete Transaction?',
+                        message: 'This cannot be undone.',
+                        confirmText: 'Delete',
+                        onConfirm: async () => {
+                          await performDeleteTransactions([id]);
+                          handleBack();
+                        },
+                      })
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/transactions"
+                element={
+                  <AllTransactionsPage
+                    onEdit={(item) => openTransactionForm(item)}
+                    onDelete={confirmDeleteTransactions}
+                    onSaveTransaction={persistTransaction}
+                    adding={addingOverHistory}
+                    onCloseAdd={closeTransactionSheet}
+                  />
+                }
+              />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route
+                path="/more"
+                element={<MorePage onSignOut={handleSignOut} />}
+              />
+              <Route
+                path="/accounts"
+                element={
+                  <AccountsPage
+                    onBack={handleBack}
+                    onAddNew={() => navigate('/add-account')}
+                    onEdit={(item) =>
+                      navigate('/add-account', { state: { initialData: item } })
+                    }
+                    onDelete={(ids) =>
+                      showConfirmation({
+                        title: `Delete ${ids.length} Account(s)?`,
+                        message:
+                          'Only accounts without transactions can be deleted; close the others instead. This cannot be undone.',
+                        confirmText: 'Delete',
+                        onConfirm: () => performDeleteAccounts(ids),
+                      })
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/add-account"
+                element={
+                  <AddAccountPage
+                    onSave={handleSaveAccount}
+                    onSetClosed={handleSetAccountClosed}
+                    onBack={handleBack}
+                    onDelete={(id) =>
+                      showConfirmation({
+                        title: 'Delete Account?',
+                        message:
+                          'Are you sure you want to delete this account? This action cannot be undone.',
+                        confirmText: 'Delete',
+                        onConfirm: async () => {
+                          if (await performDeleteAccounts([id])) handleBack();
+                        },
+                      })
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/categories"
+                element={
+                  <CategoriesPage
+                    onBack={handleBack}
+                    onAddNew={() => navigate('/add-category')}
+                    onEdit={(item) =>
+                      navigate('/add-category', {
+                        state: { initialData: item },
+                      })
+                    }
+                    onDelete={(ids) =>
+                      showConfirmation({
+                        title: `Delete ${ids.length} Category(s)?`,
+                        message:
+                          'They disappear from pickers. Existing transactions and analytics keep the name.',
+                        confirmText: 'Delete',
+                        onConfirm: () => performDeleteCategories(ids),
+                      })
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/add-category"
+                element={
+                  <AddCategoryPage
+                    onSave={handleSaveCategory}
+                    onBack={handleBack}
+                    onDelete={(id) =>
+                      showConfirmation({
+                        title: 'Delete Category?',
+                        message:
+                          'It disappears from pickers. Existing transactions and analytics keep the name.',
+                        confirmText: 'Delete',
+                        onConfirm: async () => {
+                          await performDeleteCategories([id]);
+                          handleBack();
+                        },
+                      })
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/clean-up"
+                element={<CleanUpPage onBack={handleBack} />}
+              />
+              <Route
+                path="/adjustment"
+                element={
+                  <AdjustmentPage
+                    onBack={handleBack}
+                    onSave={handleSaveAdjustment}
+                  />
+                }
+              />
+            </Routes>
+          </div>
           {showBottomNav && (
-            <BottomNav onAddTransaction={() => navigate('/add-transaction')} />
+            <BottomNav onAddTransaction={() => openTransactionForm()} />
           )}
         </div>
+        {background && !addingOverHistory && (
+          <SideSheet
+            label={
+              location.state?.initialData
+                ? 'Edit transaction'
+                : 'Add transaction'
+            }
+            onClose={closeTransactionSheet}
+          >
+            <AddTransactionPage
+              key={location.key}
+              embedded
+              initialData={location.state?.initialData}
+              onBack={closeTransactionSheet}
+              onSave={async (data) => {
+                await persistTransaction(data);
+                closeTransactionSheet();
+              }}
+              onDelete={(id) =>
+                confirmDeleteTransactions([id], closeTransactionSheet)
+              }
+            />
+          </SideSheet>
+        )}
         <SelectionSheet config={sheetConfig} onClose={closeSelectionSheet} />
         <ConfirmationModal
           config={confirmationConfig}

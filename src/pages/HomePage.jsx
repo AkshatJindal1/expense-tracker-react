@@ -23,6 +23,7 @@ import {
   analyticsConverter,
 } from '../lib/money.js';
 import { useAppData } from '../context/appData.js';
+import { useIsWide } from '../hooks/useIsWide.js';
 
 const formatINR = (value) =>
   value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
@@ -35,7 +36,9 @@ const formatRupees = (value) =>
     maximumFractionDigits: 0,
   });
 
-export const HomePage = ({ onNavigate, onEditTxn }) => {
+export const HomePage = ({ onNavigate, onEditTxn, onAdd }) => {
+  // Wide screens: two columns, balances open, more recent transactions.
+  const isWide = useIsWide();
   const {
     user,
     recentTransactions: transactions,
@@ -161,7 +164,7 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
 
   const recentTransactions = transactions
     .filter((tx) => !categoriesById[tx.categoryId]?.adjustment)
-    .slice(0, 5);
+    .slice(0, isWide ? 8 : 5);
 
   const accountTypeIcons = {
     Bank: 'account_balance',
@@ -187,207 +190,233 @@ export const HomePage = ({ onNavigate, onEditTxn }) => {
   });
 
   return (
-    <div className="page active px-4 pb-4 text-on-surface min-h-screen">
-      <header className="pt-6 pb-4">
-        <p className="text-label-lg text-on-surface-variant">{today}</p>
-        <h1 className="text-headline-sm truncate">Hello, {userName}</h1>
-      </header>
-
-      {/* Summary: net worth, recent spending, and the month against what's available */}
-      <section className="rounded-m3-xl bg-secondary-container text-on-secondary-container p-5 mb-6">
-        <div className="flex justify-between items-start">
-          <div>
-            <p className="text-label-lg opacity-80">Net worth (your share)</p>
-            <p
-              className={`text-title-lg tabular-nums mt-1 ${myNetWorth < 0 ? 'text-error' : ''}`}
-            >
-              {formatRupees(myNetWorth)}
-            </p>
-          </div>
-          <span className="material-symbols-outlined opacity-70">
-            account_balance_wallet
-          </span>
+    <div className="page active px-4 pb-4 text-on-surface min-h-screen lg:px-10 lg:pt-4 lg:max-w-6xl lg:mx-auto">
+      <header className="pt-6 pb-4 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-label-lg text-on-surface-variant">{today}</p>
+          <h1 className="text-headline-sm truncate">Hello, {userName}</h1>
         </div>
-
-        <div className="mt-3 pt-3 border-t border-on-secondary-container/20 grid grid-cols-2 text-center">
-          {[
-            ['Spent today', summaryData.daily.expense],
-            ['Spent this week', summaryData.weekly.expense],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <p className="text-label-md opacity-70">{label}</p>
-              <p className="text-title-md tabular-nums">
-                {formatRupees(value)}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-on-secondary-container/20">
-          <div className="flex justify-between items-baseline">
-            <p className="text-title-sm">Spent this month</p>
-            <p
-              className={`text-title-md tabular-nums ${budget.over ? 'text-error' : ''}`}
-            >
-              {formatRupees(spentThisMonth)}
-            </p>
-          </div>
-          <div
-            role="progressbar"
-            aria-label="Spent this month of money available"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.min(100, Math.round(budget.ratio * 100))}
-            className="mt-2 h-2.5 rounded-full bg-on-secondary-container/15 overflow-hidden flex"
-          >
-            <div
-              className={`h-full ${budget.warn ? 'bg-error' : 'bg-primary'} ${budget.over ? '' : 'rounded-full'}`}
-              style={{ width: `${fillPercent}%` }}
-            />
-            {budget.over && (
-              <div
-                className="h-full flex-grow bg-error/40"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(45deg, transparent 0 4px, rgb(var(--md-error)) 4px 6px)',
-                }}
-              />
-            )}
-          </div>
-          <p
-            className={`mt-1 text-body-sm ${budget.over ? 'text-error' : 'opacity-80'}`}
-          >
-            {budget.over
-              ? `${formatRupees(budget.overBy)} more than available (${formatRupees(Math.max(budget.available, 0))}) · paid on credit`
-              : `${Math.round(budget.ratio * 100)}% of ${formatRupees(budget.available)} available`}
-          </p>
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-on-secondary-container/20 flex justify-between items-baseline">
-          <span className="text-body-md opacity-70 flex items-center gap-1">
-            <span className="material-symbols-outlined text-[18px] text-green-700 dark:text-green-400">
-              south_west
-            </span>
-            Income this month
-          </span>
-          <span className="text-title-lg tabular-nums">
-            {formatRupees(summaryData.monthly.income)}
-          </span>
-        </div>
-      </section>
-
-      {/* Balances, grouped by account type */}
-      <section className="mb-6">
-        <h2 className="text-title-md mb-2 px-1">Balances</h2>
-        <div className="rounded-m3-lg bg-surface-container-low overflow-hidden divide-y divide-outline-variant/60">
-          {Object.entries(accountBalances).map(([type, group]) => {
-            const expanded = !!expandedBalances[type];
-            return (
-              <div key={type}>
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  className="w-full flex items-center gap-4 px-4 py-3 text-left active:bg-surface-container"
-                  onClick={() =>
-                    setExpandedBalances((prev) => ({
-                      ...prev,
-                      [type]: !prev[type],
-                    }))
-                  }
-                >
-                  <span className="w-10 h-10 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[20px]">
-                      {accountTypeIcons[type] || 'credit_score'}
-                    </span>
-                  </span>
-                  <span className="flex-grow min-w-0">
-                    <span className="block text-body-lg">{type}</span>
-                    <span className="block text-body-sm text-on-surface-variant">
-                      {group.accounts.length}{' '}
-                      {group.accounts.length === 1 ? 'account' : 'accounts'}
-                    </span>
-                  </span>
-                  <span className="text-right shrink-0">
-                    <span
-                      className={`block text-title-md tabular-nums ${group.total < 0 ? 'text-error' : ''}`}
-                    >
-                      {formatINR(group.total)}
-                    </span>
-                    {group.hasJoint && (
-                      <span className="block text-label-sm text-on-surface-variant">
-                        {formatINR(group.myTotal)} yours
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    className={`material-symbols-outlined text-on-surface-variant transition-transform ${expanded ? 'rotate-180' : ''}`}
-                  >
-                    expand_more
-                  </span>
-                </button>
-                {expanded && (
-                  <div className="pb-2">
-                    {group.accounts.map((acc) => (
-                      <div
-                        key={acc.name}
-                        className="flex justify-between items-baseline gap-3 py-2 pl-[72px] pr-14"
-                      >
-                        <span className="text-body-md text-on-surface-variant truncate">
-                          {acc.name}
-                        </span>
-                        <span className="text-right shrink-0">
-                          <span
-                            className={`block text-body-md tabular-nums ${acc.balance < 0 ? 'text-error' : ''}`}
-                          >
-                            {formatINR(acc.balance)}
-                          </span>
-                          {acc.isJoint && (
-                            <span className="block text-label-sm text-on-surface-variant">
-                              {formatINR(acc.myBalance)} yours
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Recent transactions */}
-      <section>
-        <div className="flex justify-between items-center mb-2 px-1">
-          <h2 className="text-title-md">Recent transactions</h2>
+        <div className="hidden lg:flex gap-2 shrink-0">
           <button
-            onClick={() => onNavigate('transactions')}
-            className="h-10 px-3 -mr-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
+            type="button"
+            onClick={() => onNavigate('/adjustment')}
+            className="h-10 px-5 rounded-full border border-outline text-label-lg text-primary hover:bg-primary/10 flex items-center gap-2"
           >
-            See all
+            <span className="material-symbols-outlined text-[18px]">tune</span>
+            Adjust balance
+          </button>
+          <button
+            type="button"
+            onClick={onAdd}
+            className="h-10 px-5 rounded-full bg-primary text-on-primary text-label-lg hover:shadow-m3-1 flex items-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            Add transaction
           </button>
         </div>
-        <div className="space-y-2">
-          {recentTransactions.length > 0 ? (
-            recentTransactions.map((tx) => (
-              <TransactionCard
-                key={tx.id}
-                transaction={tx}
-                onClick={onEditTxn}
-                accounts={allAccounts}
-              />
-            ))
-          ) : (
-            <div className="rounded-m3-lg bg-surface-container-low py-8 text-center text-on-surface-variant">
-              <span className="material-symbols-outlined text-[32px]">
-                receipt_long
+      </header>
+
+      <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+        <div>
+          {/* Summary: net worth, recent spending, and the month against what's available */}
+          <section className="rounded-m3-xl bg-secondary-container text-on-secondary-container p-5 mb-6">
+            <div className="flex justify-between items-start">
+              <div>
+                <p className="text-label-lg opacity-80">
+                  Net worth (your share)
+                </p>
+                <p
+                  className={`text-title-lg tabular-nums mt-1 ${myNetWorth < 0 ? 'text-error' : ''}`}
+                >
+                  {formatRupees(myNetWorth)}
+                </p>
+              </div>
+              <span className="material-symbols-outlined opacity-70">
+                account_balance_wallet
               </span>
-              <p className="text-body-md mt-1">No transactions yet</p>
             </div>
-          )}
+
+            <div className="mt-3 pt-3 border-t border-on-secondary-container/20 grid grid-cols-2 text-center">
+              {[
+                ['Spent today', summaryData.daily.expense],
+                ['Spent this week', summaryData.weekly.expense],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <p className="text-label-md opacity-70">{label}</p>
+                  <p className="text-title-md tabular-nums">
+                    {formatRupees(value)}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-on-secondary-container/20">
+              <div className="flex justify-between items-baseline">
+                <p className="text-title-sm">Spent this month</p>
+                <p
+                  className={`text-title-md tabular-nums ${budget.over ? 'text-error' : ''}`}
+                >
+                  {formatRupees(spentThisMonth)}
+                </p>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Spent this month of money available"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round(budget.ratio * 100))}
+                className="mt-2 h-2.5 rounded-full bg-on-secondary-container/15 overflow-hidden flex"
+              >
+                <div
+                  className={`h-full ${budget.warn ? 'bg-error' : 'bg-primary'} ${budget.over ? '' : 'rounded-full'}`}
+                  style={{ width: `${fillPercent}%` }}
+                />
+                {budget.over && (
+                  <div
+                    className="h-full flex-grow bg-error/40"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(45deg, transparent 0 4px, rgb(var(--md-error)) 4px 6px)',
+                    }}
+                  />
+                )}
+              </div>
+              <p
+                className={`mt-1 text-body-sm ${budget.over ? 'text-error' : 'opacity-80'}`}
+              >
+                {budget.over
+                  ? `${formatRupees(budget.overBy)} more than available (${formatRupees(Math.max(budget.available, 0))}) · paid on credit`
+                  : `${Math.round(budget.ratio * 100)}% of ${formatRupees(budget.available)} available`}
+              </p>
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-on-secondary-container/20 flex justify-between items-baseline">
+              <span className="text-body-md opacity-70 flex items-center gap-1">
+                <span className="material-symbols-outlined text-[18px] text-green-700 dark:text-green-400">
+                  south_west
+                </span>
+                Income this month
+              </span>
+              <span className="text-title-lg tabular-nums">
+                {formatRupees(summaryData.monthly.income)}
+              </span>
+            </div>
+          </section>
+
+          {/* Balances, grouped by account type */}
+          <section className="mb-6 lg:mb-0">
+            <h2 className="text-title-md mb-2 px-1">Balances</h2>
+            <div className="rounded-m3-lg bg-surface-container-low overflow-hidden divide-y divide-outline-variant/60">
+              {Object.entries(accountBalances).map(([type, group]) => {
+                const expanded = expandedBalances[type] ?? isWide;
+                return (
+                  <div key={type}>
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      className="w-full flex items-center gap-4 px-4 py-3 text-left active:bg-surface-container"
+                      onClick={() =>
+                        setExpandedBalances((prev) => ({
+                          ...prev,
+                          [type]: !(prev[type] ?? isWide),
+                        }))
+                      }
+                    >
+                      <span className="w-10 h-10 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[20px]">
+                          {accountTypeIcons[type] || 'credit_score'}
+                        </span>
+                      </span>
+                      <span className="flex-grow min-w-0">
+                        <span className="block text-body-lg">{type}</span>
+                        <span className="block text-body-sm text-on-surface-variant">
+                          {group.accounts.length}{' '}
+                          {group.accounts.length === 1 ? 'account' : 'accounts'}
+                        </span>
+                      </span>
+                      <span className="text-right shrink-0">
+                        <span
+                          className={`block text-title-md tabular-nums ${group.total < 0 ? 'text-error' : ''}`}
+                        >
+                          {formatINR(group.total)}
+                        </span>
+                        {group.hasJoint && (
+                          <span className="block text-label-sm text-on-surface-variant">
+                            {formatINR(group.myTotal)} yours
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`material-symbols-outlined text-on-surface-variant transition-transform ${expanded ? 'rotate-180' : ''}`}
+                      >
+                        expand_more
+                      </span>
+                    </button>
+                    {expanded && (
+                      <div className="pb-2">
+                        {group.accounts.map((acc) => (
+                          <div
+                            key={acc.name}
+                            className="flex justify-between items-baseline gap-3 py-2 pl-[72px] pr-14"
+                          >
+                            <span className="text-body-md text-on-surface-variant truncate">
+                              {acc.name}
+                            </span>
+                            <span className="text-right shrink-0">
+                              <span
+                                className={`block text-body-md tabular-nums ${acc.balance < 0 ? 'text-error' : ''}`}
+                              >
+                                {formatINR(acc.balance)}
+                              </span>
+                              {acc.isJoint && (
+                                <span className="block text-label-sm text-on-surface-variant">
+                                  {formatINR(acc.myBalance)} yours
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
-      </section>
+
+        {/* Recent transactions */}
+        <section>
+          <div className="flex justify-between items-center mb-2 px-1">
+            <h2 className="text-title-md">Recent transactions</h2>
+            <button
+              onClick={() => onNavigate('transactions')}
+              className="h-10 px-3 -mr-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
+            >
+              See all
+            </button>
+          </div>
+          <div className="space-y-2">
+            {recentTransactions.length > 0 ? (
+              recentTransactions.map((tx) => (
+                <TransactionCard
+                  key={tx.id}
+                  transaction={tx}
+                  onClick={onEditTxn}
+                  accounts={allAccounts}
+                />
+              ))
+            ) : (
+              <div className="rounded-m3-lg bg-surface-container-low py-8 text-center text-on-surface-variant">
+                <span className="material-symbols-outlined text-[32px]">
+                  receipt_long
+                </span>
+                <p className="text-body-md mt-1">No transactions yet</p>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 };

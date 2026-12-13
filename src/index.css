@@ -230,3 +230,17 @@ input:focus-visible + .m3-slider {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Material 3 side sheet (wide screens): slides in from the right. */
+.side-sheet {
+  animation: sideSheetIn 0.25s ease-out;
+}
+
+@keyframes sideSheetIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}

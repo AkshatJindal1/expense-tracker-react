@@ -176,7 +176,7 @@ export const AnalyticsPage = () => {
   const largest = categories[0]?.amount || 1;
 
   return (
-    <div className="page active px-4 pb-4 text-on-surface min-h-screen">
+    <div className="page active px-4 pb-4 text-on-surface min-h-screen lg:px-10 lg:pt-4 lg:max-w-6xl lg:mx-auto">
       <header className="flex items-center h-16">
         <h1 className="text-title-lg">Analytics</h1>
       </header>
@@ -224,37 +224,44 @@ export const AnalyticsPage = () => {
             })}
           </div>
 
-          {/* Spending by month */}
-          <section className="mt-4 rounded-m3-lg bg-surface-container-low p-4">
-            <h2 className="text-title-sm">Spent per month</h2>
-            <p className="text-body-sm text-on-surface-variant">
-              Tap a bar to see that month
-            </p>
-            <div className="h-44 mt-3">
-              <Bar data={chart.data} options={chart.options} />
-            </div>
-          </section>
+          {/* Wide screens: the chart beside the month's figures. */}
+          <div className="lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6 lg:items-start lg:mt-4">
+            {/* Spending by month */}
+            <section className="mt-4 lg:mt-0 rounded-m3-lg bg-surface-container-low p-4 lg:p-6">
+              <h2 className="text-title-sm">Spent per month</h2>
+              <p className="text-body-sm text-on-surface-variant">
+                Tap a bar to see that month
+              </p>
+              <div className="h-44 lg:h-72 mt-3">
+                <Bar data={chart.data} options={chart.options} />
+              </div>
+            </section>
+
+            {stats && (
+              <div>
+                <h2 className="text-title-md mt-6 lg:mt-0 mb-2 px-1">
+                  {monthName(selected.id, 'long')}
+                </h2>
+                <div className="grid grid-cols-2 gap-3">
+                  <Stat label="Spent" value={formatRupees(stats.spent)} />
+                  <Stat label="Income" value={formatRupees(stats.income)} />
+                  <Stat
+                    label="Per day"
+                    value={formatRupees(stats.avgPerDay)}
+                    detail={`over ${stats.days} ${stats.days === 1 ? 'day' : 'days'}`}
+                  />
+                  <Stat
+                    label="Per transaction"
+                    value={formatRupees(stats.avgPerTransaction)}
+                    detail={`${stats.count} ${stats.count === 1 ? 'expense' : 'expenses'}`}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
 
           {stats && (
             <>
-              <h2 className="text-title-md mt-6 mb-2 px-1">
-                {monthName(selected.id, 'long')}
-              </h2>
-              <div className="grid grid-cols-2 gap-3">
-                <Stat label="Spent" value={formatRupees(stats.spent)} />
-                <Stat label="Income" value={formatRupees(stats.income)} />
-                <Stat
-                  label="Per day"
-                  value={formatRupees(stats.avgPerDay)}
-                  detail={`over ${stats.days} ${stats.days === 1 ? 'day' : 'days'}`}
-                />
-                <Stat
-                  label="Per transaction"
-                  value={formatRupees(stats.avgPerTransaction)}
-                  detail={`${stats.count} ${stats.count === 1 ? 'expense' : 'expenses'}`}
-                />
-              </div>
-
               {/* Categories, ranked; bars share one scale (largest = full). */}
               <section className="mt-6">
                 <h2 className="text-title-md mb-2 px-1">Where it went</h2>
@@ -263,7 +270,7 @@ export const AnalyticsPage = () => {
                     No spending this month
                   </p>
                 ) : (
-                  <div className="rounded-m3-lg bg-surface-container-low px-4 py-2">
+                  <div className="rounded-m3-lg bg-surface-container-low px-4 py-2 lg:px-6 lg:py-4 lg:grid lg:grid-cols-2 lg:gap-x-10">
                     {shownCategories.map(({ id, name, amount }) => (
                       <div key={id} className="py-2">
                         <div className="flex justify-between items-baseline gap-3">
@@ -292,7 +299,7 @@ export const AnalyticsPage = () => {
                     {categories.length > CATEGORIES_SHOWN && (
                       <button
                         onClick={() => setShowAllCategories((v) => !v)}
-                        className="w-full h-10 mt-1 rounded-full text-label-lg text-primary hover:bg-primary/10"
+                        className="w-full h-10 mt-1 rounded-full text-label-lg text-primary hover:bg-primary/10 lg:col-span-2"
                       >
                         {showAllCategories
                           ? 'Show fewer'

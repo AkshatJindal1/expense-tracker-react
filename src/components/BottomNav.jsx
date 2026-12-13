@@ -1,7 +1,9 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { NAV_ITEMS } from './navItems.js';
 
-// Material 3 navigation bar with a floating action button above it.
+// Material 3 navigation bar with a floating action button above it, for
+// phones; wide screens get the NavigationRail instead.
 const NavButton = ({ icon, label, to }) => {
   const location = useLocation();
   const isActive = location.pathname === to;
@@ -37,24 +39,17 @@ const NavButton = ({ icon, label, to }) => {
 };
 
 export const BottomNav = ({ onAddTransaction }) => {
-  const navItems = [
-    { icon: 'home', label: 'Home', to: '/' },
-    { icon: 'receipt_long', label: 'History', to: '/transactions' },
-    { icon: 'analytics', label: 'Analytics', to: '/analytics' },
-    { icon: 'more_horiz', label: 'More', to: '/more' },
-  ];
-
   return (
     <>
       <button
         onClick={onAddTransaction}
         aria-label="Add transaction"
-        className="fixed right-4 bottom-24 z-30 w-14 h-14 rounded-m3-lg bg-primary-container text-on-primary-container shadow-m3-3 flex items-center justify-center active:scale-95 transition-transform"
+        className="lg:hidden fixed right-4 bottom-24 z-30 w-14 h-14 rounded-m3-lg bg-primary-container text-on-primary-container shadow-m3-3 flex items-center justify-center active:scale-95 transition-transform"
       >
         <span className="material-symbols-outlined">add</span>
       </button>
-      <nav className="fixed bottom-0 left-0 right-0 z-20 h-20 bg-surface-container flex max-w-lg mx-auto">
-        {navItems.map((item) => (
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-20 h-20 bg-surface-container flex max-w-lg mx-auto">
+        {NAV_ITEMS.map((item) => (
           <NavButton key={item.to} {...item} />
         ))}
       </nav>

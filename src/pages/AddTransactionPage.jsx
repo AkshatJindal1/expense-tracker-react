@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AmountInput } from '../components/forms/AmountInput';
 import { DateTimeInputs } from '../components/forms/DatetimeInput';
@@ -44,7 +44,19 @@ function buildOrderedItems(allItems, topKeys) {
   ];
 }
 
-export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
+/**
+ * The add/edit form. As a page (phones), the transaction to edit comes in
+ * the route state. `embedded` (wide screens: a side sheet or History's
+ * details pane) takes it as `initialData`, shows Cancel/Save in place of
+ * the floating button, and saves with Ctrl/Cmd+Enter, closes with Esc.
+ */
+export const AddTransactionPage = ({
+  onBack,
+  onSave,
+  onDelete,
+  embedded = false,
+  initialData: initialDataProp,
+}) => {
   // Form state holds ids. Pickers offer open accounts and visible
   // categories; lookups use all, since an old transaction being edited may
   // refer to a closed account or hidden category.
@@ -58,7 +70,7 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
     openSelectionSheet,
   } = useAppData();
   const location = useLocation();
-  const initialData = location.state?.initialData;
+  const initialData = embedded ? initialDataProp : location.state?.initialData;
   const isEditing = !!initialData;
 
   const [txType, setTxType] = useState('Expense');
@@ -277,17 +289,41 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
     });
   };
 
+  // Embedded: Esc closes, Ctrl/Cmd+Enter saves, wherever the focus is,
+  // unless a picker or dialog is open over the form.
+  const keyHandler = useRef();
+  keyHandler.current = (e) => {
+    if (document.querySelector('.modal-overlay.visible')) return;
+    if (e.key === 'Escape') onBack();
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !isSaving) {
+      e.preventDefault();
+      handleSave();
+    }
+  };
+  useEffect(() => {
+    if (!embedded) return undefined;
+    const onKeyDown = (e) => keyHandler.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [embedded]);
+
   return (
-    <div className="page active px-4 pb-4 text-on-surface">
+    <div
+      className={`page active px-4 pb-4 text-on-surface ${embedded ? 'lg:px-6' : ''}`}
+    >
       {/* Material 3 small top app bar */}
       <header className="flex items-center h-16 -mx-2 mb-2">
-        <button
-          onClick={onBack}
-          aria-label="Back"
-          className="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-on-surface/10"
-        >
-          <span className="material-symbols-outlined">arrow_back</span>
-        </button>
+        {embedded ? (
+          <span className="w-2" />
+        ) : (
+          <button
+            onClick={onBack}
+            aria-label="Back"
+            className="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-on-surface/10"
+          >
+            <span className="material-symbols-outlined">arrow_back</span>
+          </button>
+        )}
         <h1 className="text-title-lg ml-1 flex-grow">
           {isEditing ? 'Edit transaction' : 'Add transaction'}
         </h1>
@@ -298,6 +334,16 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
             className="w-12 h-12 rounded-full flex items-center justify-center text-error hover:bg-error/10"
           >
             <span className="material-symbols-outlined">delete</span>
+          </button>
+        )}
+        {embedded && (
+          <button
+            onClick={onBack}
+            aria-label="Close"
+            title="Close (Esc)"
+            className="w-12 h-12 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-on-surface/10"
+          >
+            <span className="material-symbols-outlined">close</span>
           </button>
         )}
       </header>
@@ -472,18 +518,40 @@ export const AddTransactionPage = ({ onBack, onSave, onDelete }) => {
         )}
       </div>
 
-      <button
-        onClick={handleSave}
-        disabled={isSaving}
-        aria-label="Save transaction"
-        className="fab save-fab"
-      >
-        {isSaving ? (
-          <ButtonSpinner />
-        ) : (
-          <span className="material-symbols-outlined">save</span>
-        )}
-      </button>
+      {embedded ? (
+        <div className="flex items-center justify-end gap-2 mt-6">
+          <span className="mr-auto text-body-sm text-on-surface-variant">
+            Ctrl + Enter saves · Esc closes
+          </span>
+          <button
+            onClick={onBack}
+            className="h-10 px-5 rounded-full border border-outline text-label-lg text-primary hover:bg-primary/10"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="h-10 px-6 rounded-full bg-primary text-on-primary text-label-lg hover:shadow-m3-1 disabled:opacity-60 flex items-center gap-2"
+          >
+            {isSaving && <ButtonSpinner />}
+            Save
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={handleSave}
+          disabled={isSaving}
+          aria-label="Save transaction"
+          className="fab save-fab"
+        >
+          {isSaving ? (
+            <ButtonSpinner />
+          ) : (
+            <span className="material-symbols-outlined">save</span>
+          )}
+        </button>
+      )}
     </div>
   );
 };

@@ -33,6 +33,120 @@ const DateField = ({ label, value, onChange }) => (
   </label>
 );
 
+/**
+ * Date, type and account filters. The sheet (phones) edits a draft and
+ * applies it; the panel (wide screens) applies each change at once.
+ */
+export const FilterFields = ({
+  filters,
+  setFilters,
+  accounts,
+  stackDates = false,
+}) => {
+  const [accountChipsExpanded, setAccountChipsExpanded] = useState(false);
+  const toggle = (key, value) =>
+    setFilters((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(value)
+        ? prev[key].filter((v) => v !== value)
+        : [...prev[key], value],
+    }));
+
+  const accountsToShow =
+    accountChipsExpanded || accounts.length <= 6
+      ? accounts
+      : accounts.slice(0, 6);
+
+  return (
+    <div className="space-y-5">
+      <div
+        className={`grid gap-3 ${stackDates ? 'grid-cols-1' : 'grid-cols-2'}`}
+      >
+        <DateField
+          label="From"
+          value={filters.startDate}
+          onChange={(v) => setFilters((p) => ({ ...p, startDate: v }))}
+        />
+        <DateField
+          label="To"
+          value={filters.endDate}
+          onChange={(v) => setFilters((p) => ({ ...p, endDate: v }))}
+        />
+      </div>
+
+      <div>
+        <p className="text-title-sm mb-2">Type</p>
+        <div className="flex flex-wrap gap-2">
+          {['Expense', 'Income', 'Transfer'].map((type) => (
+            <FilterChip
+              key={type}
+              selected={filters.type.includes(type)}
+              onClick={() => toggle('type', type)}
+            >
+              {type}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-title-sm mb-2">Account</p>
+        <div className="flex flex-wrap gap-2">
+          {accountsToShow.map((acc) => (
+            <FilterChip
+              key={acc.id}
+              selected={filters.account.includes(acc.id)}
+              onClick={() => toggle('account', acc.id)}
+            >
+              {acc.name}
+            </FilterChip>
+          ))}
+          {!accountChipsExpanded && accounts.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setAccountChipsExpanded(true)}
+              className="h-8 px-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
+            >
+              {accounts.length - 6} more
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Filters as an always-visible side panel, for wide screens. */
+export const FilterPanel = ({ filters, setFilters, accounts }) => {
+  const hasFilters =
+    filters.startDate ||
+    filters.endDate ||
+    filters.type.length > 0 ||
+    filters.account.length > 0;
+  return (
+    <aside aria-label="Filters" className="px-5 py-6">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-title-md">Filters</h2>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={() => setFilters(EMPTY_FILTERS)}
+            className="h-8 px-3 -mr-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <FilterFields
+        filters={filters}
+        setFilters={setFilters}
+        accounts={accounts}
+        stackDates
+      />
+    </aside>
+  );
+};
+
 export const FilterSheet = ({
   isOpen,
   onClose,
@@ -40,15 +154,10 @@ export const FilterSheet = ({
   setFilters,
   accounts,
 }) => {
-  const [accountChipsExpanded, setAccountChipsExpanded] = useState(false);
   const [localFilters, setLocalFilters] = useState(filters);
 
   useEffect(() => {
-    if (isOpen) {
-      setLocalFilters(filters);
-    } else {
-      setAccountChipsExpanded(false);
-    }
+    if (isOpen) setLocalFilters(filters);
   }, [isOpen, filters]);
 
   if (!isOpen) return null;
@@ -64,78 +173,17 @@ export const FilterSheet = ({
     onClose();
   };
 
-  const toggle = (key, value) =>
-    setLocalFilters((prev) => ({
-      ...prev,
-      [key]: prev[key].includes(value)
-        ? prev[key].filter((v) => v !== value)
-        : [...prev[key], value],
-    }));
-
-  const accountsToShow =
-    accountChipsExpanded || accounts.length <= 6
-      ? accounts
-      : accounts.slice(0, 6);
-
   return (
     <div className="modal-overlay visible z-50" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
         <BottomSheetHandle />
         <h3 className="text-title-lg text-center mb-4">Filters</h3>
 
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3">
-            <DateField
-              label="From"
-              value={localFilters.startDate}
-              onChange={(v) => setLocalFilters((p) => ({ ...p, startDate: v }))}
-            />
-            <DateField
-              label="To"
-              value={localFilters.endDate}
-              onChange={(v) => setLocalFilters((p) => ({ ...p, endDate: v }))}
-            />
-          </div>
-
-          <div>
-            <p className="text-title-sm mb-2">Type</p>
-            <div className="flex flex-wrap gap-2">
-              {['Expense', 'Income', 'Transfer'].map((type) => (
-                <FilterChip
-                  key={type}
-                  selected={localFilters.type.includes(type)}
-                  onClick={() => toggle('type', type)}
-                >
-                  {type}
-                </FilterChip>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-title-sm mb-2">Account</p>
-            <div className="flex flex-wrap gap-2">
-              {accountsToShow.map((acc) => (
-                <FilterChip
-                  key={acc.id}
-                  selected={localFilters.account.includes(acc.id)}
-                  onClick={() => toggle('account', acc.id)}
-                >
-                  {acc.name}
-                </FilterChip>
-              ))}
-              {!accountChipsExpanded && accounts.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setAccountChipsExpanded(true)}
-                  className="h-8 px-3 rounded-full text-label-lg text-primary hover:bg-primary/10"
-                >
-                  {accounts.length - 6} more
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <FilterFields
+          filters={localFilters}
+          setFilters={setLocalFilters}
+          accounts={accounts}
+        />
 
         <div className="flex justify-end gap-2 mt-6">
           <button

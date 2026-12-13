@@ -20,7 +20,13 @@ import {
   startAfter,
 } from 'firebase/firestore';
 import { TransactionCard } from '../components/TransactionCard';
-import { FilterChip, FilterSheet } from '../components/FilterSheet';
+import {
+  FilterChip,
+  FilterPanel,
+  FilterSheet,
+} from '../components/FilterSheet';
+import { AddTransactionPage } from './AddTransactionPage.jsx';
+import { useIsWide } from '../hooks/useIsWide.js';
 import {
   EMPTY_FILTERS,
   dayRangeBounds,
@@ -35,7 +41,21 @@ import { db } from '../firebase.js';
 
 const PAGE_SIZE = 25;
 
-export const AllTransactionsPage = ({ onEdit, onDelete }) => {
+/**
+ * Phones: a list; opening a transaction goes to the edit page. Wide screens:
+ * filters in a side panel, and a details pane that edits the selected
+ * transaction or, when `adding`, holds the add form.
+ */
+export const AllTransactionsPage = ({
+  onEdit,
+  onDelete,
+  onSaveTransaction,
+  adding = false,
+  onCloseAdd,
+}) => {
+  const isWide = useIsWide();
+  // The transaction open in the details pane (wide screens).
+  const [selectedTx, setSelectedTx] = useState(null);
   // Old transactions may name closed accounts, so filter by all of them.
   const {
     user,
@@ -251,6 +271,9 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
       if (newIds.has(tx.id)) newIds.delete(tx.id);
       else newIds.add(tx.id);
       setSelectedIds(newIds);
+    } else if (isWide) {
+      if (adding) onCloseAdd();
+      setSelectedTx(tx);
     } else {
       writeSession('history.position', {
         count: transactions.length,
@@ -265,14 +288,67 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     setSelectedIds(new Set());
   };
 
+  // Reload what is shown, keeping the list length and scroll position.
+  const refreshInPlace = () => {
+    restoreRef.current = {
+      count: transactions.length,
+      scrollY: window.scrollY,
+    };
+    fetchTransactions();
+  };
+
   const handleDeleteSelected = () => {
     if (selectedIds.size > 0) {
-      onDelete(Array.from(selectedIds));
-      // After deletion, we should refetch to get a clean state
-      fetchTransactions();
+      onDelete(Array.from(selectedIds), refreshInPlace);
     }
     toggleSelectionMode();
   };
+
+  let pane;
+  if (adding) {
+    pane = (
+      <AddTransactionPage
+        key="new"
+        embedded
+        onBack={onCloseAdd}
+        onSave={async (data) => {
+          await onSaveTransaction(data);
+          onCloseAdd();
+          refreshInPlace();
+        }}
+      />
+    );
+  } else if (selectedTx) {
+    pane = (
+      <AddTransactionPage
+        key={selectedTx.id}
+        embedded
+        initialData={selectedTx}
+        onBack={() => setSelectedTx(null)}
+        onSave={async (data) => {
+          await onSaveTransaction(data);
+          setSelectedTx(null);
+          refreshInPlace();
+        }}
+        onDelete={(id) =>
+          onDelete([id], () => {
+            setSelectedTx(null);
+            refreshInPlace();
+          })
+        }
+      />
+    );
+  } else {
+    pane = (
+      <div className="h-full flex flex-col items-center justify-center gap-2 px-8 text-center text-on-surface-variant">
+        <span className="material-symbols-outlined text-[40px]">
+          receipt_long
+        </span>
+        <p className="text-body-lg">Select a transaction to see or edit it</p>
+        <p className="text-body-sm">or add one with the + button</p>
+      </div>
+    );
+  }
 
   // Active filters and a non-default sort, shown as removable chips.
   const shortDate = (value) =>
@@ -328,8 +404,17 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
     'w-12 h-12 shrink-0 rounded-full flex items-center justify-center hover:bg-on-surface/10';
 
   return (
-    <>
-      <div className="page active text-on-surface min-h-screen">
+    <div className="lg:flex lg:items-start">
+      {isWide && (
+        <div className="w-72 shrink-0 sticky top-0 h-screen overflow-y-auto border-r border-outline-variant/60">
+          <FilterPanel
+            filters={filters}
+            setFilters={setFilters}
+            accounts={accounts}
+          />
+        </div>
+      )}
+      <div className="page active text-on-surface min-h-screen lg:flex-1 lg:min-w-0">
         <div
           className={`sticky top-0 z-10 px-4 pb-3 transition-colors ${
             isSelecting ? 'bg-secondary-container' : 'bg-surface'
@@ -388,7 +473,7 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
             <button
               onClick={() => setIsFilterOpen(true)}
               aria-label="Filters"
-              className={`${iconButton} relative text-on-surface-variant`}
+              className={`${iconButton} relative text-on-surface-variant lg:hidden`}
             >
               <span className="material-symbols-outlined">filter_list</span>
               {hasFilters && (
@@ -465,7 +550,11 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
                         key={tx.id}
                         transaction={tx}
                         isSelecting={isSelecting}
-                        isSelected={selectedIds.has(tx.id)}
+                        isSelected={
+                          isSelecting
+                            ? selectedIds.has(tx.id)
+                            : isWide && !adding && selectedTx?.id === tx.id
+                        }
                         onClick={handleCardClick}
                         accounts={accounts}
                       />
@@ -501,6 +590,12 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
         )}
       </div>
 
+      {isWide && (
+        <div className="w-[420px] xl:w-[460px] shrink-0 sticky top-0 h-screen overflow-y-auto bg-surface-container-low">
+          {pane}
+        </div>
+      )}
+
       <FilterSheet
         isOpen={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
@@ -508,6 +603,6 @@ export const AllTransactionsPage = ({ onEdit, onDelete }) => {
         setFilters={setFilters}
         accounts={accounts}
       />
-    </>
+    </div>
   );
 };
