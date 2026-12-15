@@ -1,0 +1,32 @@
+From: Burgundy Alerts - Axis Bank <alerts@axis.bank.in>
+Subject: Debit transaction alert for Axis Bank A/c
+Date: 2026-11-20T12:22:18.000Z
+
+20-11-2026 Dear Test User, Thank you for banking with us. We wish to
+inform you that your A/c no. XX3333 has been debited with INR 25000.00 on
+20-11-2026 17:51:12 IST by CreditCard Payment XX 5555. To check your
+available balance, please click here . Please SMS BLOCKALL <Space> <Cust
+ID> to +91 9951860002, if the transaction has not been initiated by you.
+For details, please contact your Burgundy RM or call 18004190065. Always
+open to help you. Regards, Axis Bank Ltd.
+
+              ****This is a system generated communication and does not
+require signature. **** E001002028_07_2023
+
+              Reach us at:
+
+                  Chat
+                   
+                  Web Support
+                   
+                  Mobile App
+                   
+                  Internet Banking
+                   
+                  WhatsApp
+                   
+                  Branch Locator
+
+                      BE SECURE ONLINE
+
+                      www.axis.bank.in

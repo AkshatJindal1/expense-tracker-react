@@ -12,6 +12,7 @@ import {
   netWorth,
   formatDayHeading,
   monthStats,
+  parseLast4,
   parseSharePercent,
   dayRangeBounds,
   spendingAgainstAvailable,
@@ -882,6 +883,25 @@ describe('monthStats', () => {
       avgPerTransaction: 0,
       categories: [],
     });
+  });
+});
+
+describe('parseLast4', () => {
+  it('reads one or more 4-digit groups, without repeats', () => {
+    expect(parseLast4('1234')).toEqual({ last4: ['1234'] });
+    expect(parseLast4(' 1234, 5678 ')).toEqual({ last4: ['1234', '5678'] });
+    expect(parseLast4('1234 5678,1234')).toEqual({ last4: ['1234', '5678'] });
+  });
+
+  it('treats empty input as none', () => {
+    expect(parseLast4('')).toEqual({ last4: [] });
+    expect(parseLast4(undefined)).toEqual({ last4: [] });
+  });
+
+  it('rejects anything that is not 4 digits', () => {
+    for (const bad of ['123', '12345', 'abcd', '1234, 12', 'XX1234']) {
+      expect(parseLast4(bad)).toHaveProperty('error');
+    }
   });
 });
 

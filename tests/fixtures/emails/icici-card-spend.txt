@@ -1,0 +1,18 @@
+From: credit_cards@icici.bank.in
+Subject: Transaction alert for your ICICI Bank Credit Card
+Date: 2026-12-11T02:26:36.000Z
+
+ICICI Bank Online
+Dear Customer,
+Your ICICI Bank Credit Card XX4444 has been used for a transaction of INR
+99.00 on Dec 11, 2026 at 07:56:30. Info: ACME DIGITAL LABS PRI.
+The Available Credit Limit on your card is INR 1,23,456.78 and Total
+Credit Limit is INR 2,00,000.00.
+The above limits are a total of the limits of all the Credit Cards issued
+to the primary card holder, including any supplementary cards.
+In case you have not done this transaction, to report it please call on
+18002662 or SMS BLOCK space 4444 to 9215676766 from your registered mobile
+number and if you are outside India, call on 04071403333.
+Sincerely,
+Team ICICI Bank
+This is an auto-generated e-mail. Please do not reply.

@@ -114,10 +114,12 @@ export const applyTransactionEffects = (
 
 /**
  * Creates the transaction, or replaces it when `transactionData.id` is set.
- * Takes rupees and ids. Returns the transaction id.
+ * Takes rupees and ids. Returns the transaction id. A new transaction made
+ * from an imported email passes `pendingId`: the email is marked added in
+ * the same write, so it can't be added twice.
  */
 export const saveTransaction = async (db, uid, transactionData) => {
-  const { id, ...data } = transactionData;
+  const { id, pendingId, ...data } = transactionData;
   const transactionsRef = collection(db, 'users', uid, 'transactions');
   const accounts = await fetchAccounts(db, uid);
   const finalData = prepareTransaction(data, accounts);
@@ -138,6 +140,14 @@ export const saveTransaction = async (db, uid, transactionData) => {
   const txRef = doc(transactionsRef);
   const batch = writeBatch(db);
   batch.set(txRef, finalData);
+  if (pendingId) {
+    // The email text isn't kept once handled.
+    batch.update(doc(db, 'users', uid, 'pending', pendingId), {
+      status: 'added',
+      transactionId: txRef.id,
+      text: deleteField(),
+    });
+  }
   applyTransactionEffects(batch, db, uid, finalData, 1, accounts);
   await batch.commit();
   return txRef.id;
@@ -166,19 +176,24 @@ export const deleteTransactions = async (db, uid, ids) => {
 
 /**
  * Creates an account (opening balance in rupees; myShare for a joint account)
- * or updates its name/type. Transactions refer to accounts by id, so a
- * rename is this one write. Returns the account id.
+ * or updates its name/type/last4. Transactions refer to accounts by id, so a
+ * rename is this one write. `last4` (digit strings, for matching bank alert
+ * emails) is stored only when non-empty. Returns the account id.
  */
 export const saveAccount = async (db, uid, accountData) => {
-  const { id, name, type, balance, myShare } = accountData;
+  const { id, name, type, balance, myShare, last4 } = accountData;
   const accountsRef = collection(db, 'users', uid, 'accounts');
+  const hasLast4 = Array.isArray(last4) && last4.length > 0;
   if (id) {
-    await updateDoc(doc(accountsRef, id), { name, type });
+    const update = { name, type };
+    if (last4 !== undefined) update.last4 = hasLast4 ? last4 : deleteField();
+    await updateDoc(doc(accountsRef, id), update);
     return id;
   }
   const ref = doc(accountsRef);
   const data = { name, type, balancePaise: toPaise(balance) };
   if (myShare !== undefined) data.myShare = myShare;
+  if (hasLast4) data.last4 = last4;
   await setDoc(ref, data);
   return ref.id;
 };

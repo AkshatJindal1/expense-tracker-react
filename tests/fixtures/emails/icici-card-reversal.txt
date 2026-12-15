@@ -1,0 +1,14 @@
+From: credit_cards@icici.bank.in
+Subject: Reversal processed on your ICICI Bank Credit Card XX4444
+Date: 2026-05-19T04:57:57.000Z
+
+Dear Customer, May 19, 2026
+Greetings from ICICI Bank.
+We wish to inform you that the reversal of INR 1499.82 has been done on
+your ICICI Bank Credit Card XX4444 on May 18, 2026.
+For any clarification or more information, you may write to us at
+customer.care@icicibank.com from your registered e-mail ID or call our
+Customer Care.
+Sincerely,
+ICICI Bank Limited.
+This is a system generated mail. Please do not reply to this e-mail ID.
