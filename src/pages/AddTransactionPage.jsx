@@ -49,6 +49,9 @@ function buildOrderedItems(allItems, topKeys) {
  * the route state. `embedded` (wide screens: a side sheet or History's
  * details pane) takes it as `initialData`, shows Cancel/Save in place of
  * the floating button, and saves with Ctrl/Cmd+Enter, closes with Esc.
+ * `prefill` (route state or prop) starts a new transaction from an imported
+ * email (InboxPage): its fields, a JS `date`, and `pendingId`, which saving
+ * passes on so the email is marked added.
  */
 export const AddTransactionPage = ({
   onBack,
@@ -56,6 +59,7 @@ export const AddTransactionPage = ({
   onDelete,
   embedded = false,
   initialData: initialDataProp,
+  prefill: prefillProp,
 }) => {
   // Form state holds ids. Pickers offer open accounts and visible
   // categories; lookups use all, since an old transaction being edited may
@@ -71,6 +75,7 @@ export const AddTransactionPage = ({
   } = useAppData();
   const location = useLocation();
   const initialData = embedded ? initialDataProp : location.state?.initialData;
+  const prefill = embedded ? prefillProp : location.state?.prefill;
   const isEditing = !!initialData;
 
   const [txType, setTxType] = useState('Expense');
@@ -147,6 +152,19 @@ export const AddTransactionPage = ({
       setSplitAmount(
         initialData.splitAmount > 0 ? initialData.splitAmount : ''
       );
+    } else if (prefill) {
+      // Sides the email couldn't tell are left for the user to pick.
+      const d = prefill.date instanceof Date ? prefill.date : new Date();
+      setTxType(prefill.type || 'Expense');
+      setAmount(prefill.amount ?? '');
+      setCategory(prefill.categoryId || '');
+      setSource(prefill.sourceId || '');
+      setDestination(prefill.destinationId || '');
+      setNotes(prefill.notes || '');
+      setDate(d.toLocaleDateString('en-CA'));
+      setTime(d.toTimeString().slice(0, 5));
+      setIsSplit(false);
+      setSplitAmount('');
     } else {
       const now = new Date();
       setTxType('Expense');
@@ -160,7 +178,7 @@ export const AddTransactionPage = ({
       setIsSplit(false);
       setSplitAmount('');
     }
-  }, [initialData]);
+  }, [initialData, prefill]);
 
   const validate = () => {
     const newErrors = {};
@@ -216,6 +234,9 @@ export const AddTransactionPage = ({
       notes,
       splitAmount: isSplit && !isJointSource ? parseFloat(splitAmount) || 0 : 0,
     };
+    if (!initialData && prefill?.pendingId) {
+      transactionData.pendingId = prefill.pendingId;
+    }
     try {
       await onSave(transactionData);
     } catch (error) {

@@ -49,6 +49,41 @@ service cloud.firestore {
         && request.resource.data.balancePaise is int;
     }
 
+    // Emails waiting for review, queued only by the importEmail function
+    // (Admin SDK, which bypasses these rules). The app may only mark them
+    // added or dismissed, drop their text once handled, or delete them.
+    match /users/{userId}/pending/{pendingId} {
+      allow read, delete: if isOwner(userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'transactionId', 'text'])
+        && request.resource.data.status in ['new', 'added', 'dismissed']
+        && (!('text' in request.resource.data)
+            || request.resource.data.text == resource.data.text);
+    }
+
+    // Gmail addresses allowed to send emails to a user's pending queue
+    // (functions/src/importEmail.js). An address belongs to one user: it can
+    // be claimed only while unclaimed (a create; claiming an existing entry
+    // is an update, which only its owner may make), and only the owner may
+    // see, change or remove it. Ids are lower-case email addresses.
+    function isImportSender(data) {
+      return data.keys().hasOnly(['uid', 'audience'])
+        && data.uid == request.auth.uid
+        && (!('audience' in data) || data.audience is string);
+    }
+
+    match /importSenders/{email} {
+      allow read, delete: if isAllowedUser()
+        && resource.data.uid == request.auth.uid;
+      allow create: if isAllowedUser()
+        && email == email.lower()
+        && isImportSender(request.resource.data);
+      allow update: if isAllowedUser()
+        && resource.data.uid == request.auth.uid
+        && isImportSender(request.resource.data);
+    }
+
     // Categories are hidden, never deleted: transactions and analytics
     // keep referring to them by id.
     match /users/{userId}/categories/{categoryId} {

@@ -263,6 +263,23 @@ export const parseSharePercent = (percent) => {
   return { myShare: Math.round(value * 100) / 10000 };
 };
 
+/**
+ * The last 4 digits an account is known by in bank alerts, typed as a
+ * comma- or space-separated list ("1234, 5678": a savings account and its
+ * debit card often have different numbers). Empty input means none.
+ * @param {string} input
+ * @returns {{ last4: string[] } | { error: string }}
+ */
+export const parseLast4 = (input) => {
+  const parts = String(input ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  if (parts.some((part) => !/^\d{4}$/.test(part))) {
+    return { error: 'Enter 4 digits, separated by commas for more than one.' };
+  }
+  return { last4: [...new Set(parts)] };
+};
+
 // India has no daylight saving, so APP_TIME_ZONE is always UTC+05:30.
 const APP_UTC_OFFSET = '+05:30';
 

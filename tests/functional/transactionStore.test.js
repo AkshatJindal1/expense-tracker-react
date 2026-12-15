@@ -636,6 +636,40 @@ describe('accounts by id', () => {
       myShare: 0.5,
     });
   });
+
+  it('stores last4 on create and edit, and removes it when cleared', async () => {
+    const accountRef = (id) => doc(db, 'users', uid, 'accounts', id);
+    const id = await saveAccount(db, uid, {
+      name: 'ICICI',
+      type: 'Bank',
+      balance: 0,
+      last4: ['1234'],
+    });
+    expect((await getDoc(accountRef(id))).data().last4).toEqual(['1234']);
+
+    await saveAccount(db, uid, {
+      id,
+      name: 'ICICI',
+      type: 'Bank',
+      last4: ['1234', '5678'],
+    });
+    const edited = (await getDoc(accountRef(id))).data();
+    expect(edited.last4).toEqual(['1234', '5678']);
+    expect(edited.balancePaise).toBe(0);
+
+    await saveAccount(db, uid, { id, name: 'ICICI', type: 'Bank', last4: [] });
+    expect((await getDoc(accountRef(id))).data()).not.toHaveProperty('last4');
+
+    const plain = await saveAccount(db, uid, {
+      name: 'Cash',
+      type: 'Wallet',
+      balance: 0,
+      last4: [],
+    });
+    expect((await getDoc(accountRef(plain))).data()).not.toHaveProperty(
+      'last4'
+    );
+  });
 });
 
 describe('analytics dates', () => {

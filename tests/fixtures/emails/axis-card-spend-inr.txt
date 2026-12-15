@@ -1,0 +1,52 @@
+From: Axis Bank Alerts <alerts@axis.bank.in>
+Subject: INR 1234 spent on credit card no. XX5555
+Date: 2026-09-05T10:07:05.000Z
+
+05-09-2026 Dear Test User,
+
+                              Here's the summary of your Axis Bank Credit
+Card Transaction:
+
+                                     Transaction Amount:
+
+                                     INR 1234
+
+                                     Merchant Name:
+
+                                     CITY CAFE A
+
+                                     Axis Bank Credit Card No.
+
+                                     XX5555
+
+                                     Date & Time:
+
+                                     05-09-2026, 15:37:03 IST
+
+                                     Available Limit*:
+
+                                     INR 123456.78
+
+                                     Total Credit Limit*:
+
+                                     INR 200000
+
+                  *The information above includes the available and total
+credit limit across all of your Axis Bank credit cards.
+
+                              If this transaction was not intiated by you:
+
+                                                  SMS BLOCK 5555
+                                                   to +919951860002
+                                                   or
+
+                                                      Call us at:
+
+                                                  18001035577
+                                                   (Toll Free)
+                                                   18604195555
+                                                   (Charges Applicable)
+
+                              Always open to help you.
+
+                              Regards, Axis Bank Ltd.

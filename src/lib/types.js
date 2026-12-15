@@ -64,6 +64,26 @@
  * @property {number} [myShare]  set (below 1) only on joint accounts
  * @property {boolean} [closed]  hidden from pickers, home and net worth;
  *   kept so old transactions still name it. Only at a zero balance.
+ * @property {string[]} [last4]  account/card number endings as bank alert
+ *   emails show them, for matching imported emails
+ */
+
+/**
+ * An imported email waiting for review, in users/{uid}/pending. Created only
+ * by the importEmail function (functions/src/importEmail.js).
+ * @typedef {object} PendingEmail
+ * @property {string} id  gmail_<messageId>
+ * @property {'gmail'} source
+ * @property {string} sender  the Gmail account it came through
+ * @property {string} messageId
+ * @property {string} from
+ * @property {string} subject
+ * @property {string} [text]  plain text of the email; deleted once added or
+ *   dismissed. Docs older than 30 days are deleted (functions/src/prunePending.js).
+ * @property {import('firebase/firestore').Timestamp} date  when it was sent
+ * @property {import('firebase/firestore').Timestamp} receivedAt
+ * @property {'new' | 'added' | 'dismissed'} status
+ * @property {string} [transactionId]  set when added
  */
 
 /**

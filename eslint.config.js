@@ -6,7 +6,7 @@ import prettierConfig from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'functions/node_modules']),
   {
     files: ['**/*.{js,jsx,mjs}'],
     extends: [
@@ -29,7 +29,12 @@ export default defineConfig([
     },
   },
   {
-    files: ['tests/**/*.js', 'scripts/**/*.mjs', 'vitest.config.js'],
+    files: [
+      'tests/**/*.js',
+      'scripts/**/*.mjs',
+      'functions/**/*.js',
+      'vitest.config.js',
+    ],
     languageOptions: { globals: globals.node },
   },
 ])

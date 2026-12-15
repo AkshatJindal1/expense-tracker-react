@@ -26,6 +26,7 @@ import {
   setAccountClosed,
 } from './lib/transactionStore.js';
 import { accountConverter, transactionConverter } from './lib/money.js';
+import { newPendingQuery, pendingFromSnapshot } from './lib/pendingStore.js';
 import { AppDataContext } from './context/appData.js';
 import {
   buildAdjustmentTransaction,
@@ -51,6 +52,8 @@ import { CategoriesPage } from './pages/CategoriesPage.jsx';
 import { AddAccountPage } from './pages/AddAccountPage.jsx';
 import { AddCategoryPage } from './pages/AddCategoryPage.jsx';
 import { CleanUpPage } from './pages/CleanUpPage.jsx';
+import { EmailImportPage } from './pages/EmailImportPage.jsx';
+import { InboxPage } from './pages/InboxPage.jsx';
 import { ConfirmationModal } from './components/ConfirmationModal.jsx';
 import { Spinner } from './components/Spinner.jsx';
 import { ErrorSnackbar } from './components/ErrorSnackbar.jsx';
@@ -61,6 +64,7 @@ function App() {
 
   // Data states
   const [transactions, setTransactions] = useState([]);
+  const [pending, setPending] = useState([]); // imported emails to review
   const [allAccounts, setAllAccounts] = useState([]);
   // Closed accounts are hidden everywhere except the Accounts page and the
   // History filter, where old transactions still name them.
@@ -115,6 +119,7 @@ function App() {
       setTransactions([]);
       setAllAccounts([]);
       setAllCategories([]);
+      setPending([]);
       return;
     }
     const txQuery = query(
@@ -143,10 +148,19 @@ function App() {
         snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
       )
     );
+    // Newest first; few enough to sort here without an index.
+    const pendingUnsub = onSnapshot(newPendingQuery(db, user.uid), (snapshot) =>
+      setPending(
+        snapshot.docs
+          .map(pendingFromSnapshot)
+          .sort((a, b) => b.date.getTime() - a.date.getTime())
+      )
+    );
     return () => {
       txUnsub();
       accUnsub();
       catUnsub();
+      pendingUnsub();
     };
   }, [user]);
 
@@ -203,6 +217,7 @@ function App() {
       categoriesById,
       join,
       recentTransactions,
+      pending,
       showError,
       openSelectionSheet,
       showConfirmation,
@@ -216,6 +231,7 @@ function App() {
       categoriesById,
       join,
       recentTransactions,
+      pending,
       showError,
       openSelectionSheet,
       showConfirmation,
@@ -310,9 +326,12 @@ function App() {
     if (transactionData.id) handleBack();
   };
 
-  /** Opens the add form, or the edit form for `initialData`. */
-  const openTransactionForm = (initialData) => {
-    const state = { initialData };
+  /**
+   * Opens the add form, the edit form for `initialData`, or the add form
+   * filled from an imported email (`prefill`, see InboxPage).
+   */
+  const openTransactionForm = (initialData, prefill) => {
+    const state = { initialData, prefill };
     if (isWide) state.background = location.state?.background ?? location;
     navigate('/add-transaction', { state });
   };
@@ -419,7 +438,9 @@ function App() {
                   <AddTransactionPage
                     onSave={async (data) => {
                       await handleSaveTransaction(data);
-                      navigate('/transactions');
+                      // From the inbox: back to it for the next email.
+                      if (data.pendingId) handleBack();
+                      else navigate('/transactions');
                     }}
                     onBack={handleBack}
                     onDelete={(id) =>
@@ -544,6 +565,22 @@ function App() {
                 element={<CleanUpPage onBack={handleBack} />}
               />
               <Route
+                path="/email-import"
+                element={<EmailImportPage onBack={handleBack} />}
+              />
+              <Route
+                path="/inbox"
+                element={
+                  <InboxPage
+                    onBack={handleBack}
+                    onAdd={persistTransaction}
+                    onEdit={(prefill) =>
+                      openTransactionForm(undefined, prefill)
+                    }
+                  />
+                }
+              />
+              <Route
                 path="/adjustment"
                 element={
                   <AdjustmentPage
@@ -571,6 +608,7 @@ function App() {
               key={location.key}
               embedded
               initialData={location.state?.initialData}
+              prefill={location.state?.prefill}
               onBack={closeTransactionSheet}
               onSave={async (data) => {
                 await persistTransaction(data);

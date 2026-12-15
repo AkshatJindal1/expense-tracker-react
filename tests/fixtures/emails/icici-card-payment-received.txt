@@ -1,0 +1,13 @@
+From: credit_cards@icici.bank.in
+Subject: Payment received on your ICICI Bank Credit Card.
+Date: 2026-10-21T01:46:45.000Z
+
+Dear Customer, Oct 21,2026
+Greetings from ICICI Bank!
+We have received payment of INR 7,654.32 on your ICICI Bank Credit Card
+account 5500 XXXX XXXX 4000 on 21-Oct-2026.
+Looking forward to more opportunities to be of service to you.
+Thank you.
+Sincerely,
+ICICI Bank Credit Cards Team.
+This is a system generated mail. Please do not reply to this e-mail ID.

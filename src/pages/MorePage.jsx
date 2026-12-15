@@ -102,6 +102,18 @@ export const MorePage = ({ onSignOut }) => {
           supporting="Archive old transactions, close unused accounts"
           onClick={() => navigate('/clean-up')}
         />
+        <Row
+          icon="inbox"
+          label="Inbox"
+          supporting="Imported bank alerts to review"
+          onClick={() => navigate('/inbox')}
+        />
+        <Row
+          icon="forward_to_inbox"
+          label="Email import"
+          supporting="Gmail accounts that send bank alerts"
+          onClick={() => navigate('/email-import')}
+        />
       </div>
 
       <h2 className="text-label-lg text-on-surface-variant mt-6 mb-2 px-1">

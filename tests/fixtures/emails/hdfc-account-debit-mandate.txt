@@ -1,0 +1,15 @@
+From: alerts <alerts@hdfcbank.bank.in>
+Subject: Account update for your HDFC Bank A / c
+Date: 2026-12-05T19:30:07.000Z
+
+Dear Customer,
+Rs.5000.00 has been debited from HDFC Bank Account Number XXXXXXXXXX7777
+towards STATE BANK OF INDIA/012345NG00000111 with UMRN
+HDFC0000000012345678 on 05-Dec-2026.
+Assuring you of our best services at all times.
+If you have not done above transaction, please immediately call on
+18002586161 to report such transaction.
+Warm Regards,
+HDFC Bank.
+If you wish to modify alert type or unsubscribe from Insta Alerts, login to
+NetBanking>Insta Alerts or visit your Branch.

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   increment,
@@ -198,6 +199,83 @@ describe('firestore.rules', () => {
       await assertSucceeds(
         deleteDoc(doc(db, 'users', OWNER, 'accounts', 'a1'))
       );
+    });
+  });
+
+  describe('email import', () => {
+    const pendingRef = (db, uid) => doc(db, 'users', uid, 'pending', 'gmail_1');
+    const senderRef = (db, email) => doc(db, 'importSenders', email);
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        for (const uid of [OWNER, OTHER_ALLOWED]) {
+          await setDoc(pendingRef(db, uid), {
+            source: 'gmail',
+            text: 'Rs 100 debited',
+            status: 'new',
+          });
+        }
+      });
+    });
+
+    it('lets only the function queue pending emails; the owner may mark or delete them', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      await assertFails(
+        setDoc(doc(db, 'users', OWNER, 'pending', 'gmail_2'), {
+          status: 'new',
+        })
+      );
+      await assertSucceeds(getDoc(pendingRef(db, OWNER)));
+      await assertSucceeds(
+        updateDoc(pendingRef(db, OWNER), {
+          status: 'added',
+          transactionId: 't1',
+          text: deleteField(),
+        })
+      );
+      await assertFails(updateDoc(pendingRef(db, OWNER), { text: 'changed' }));
+      await assertFails(updateDoc(pendingRef(db, OWNER), { subject: 'x' }));
+      await assertFails(updateDoc(pendingRef(db, OWNER), { status: 'other' }));
+      await assertSucceeds(deleteDoc(pendingRef(db, OWNER)));
+
+      await assertFails(getDoc(pendingRef(db, OTHER_ALLOWED)));
+      await assertFails(
+        updateDoc(pendingRef(db, OTHER_ALLOWED), { status: 'dismissed' })
+      );
+    });
+
+    it('lets a user claim an unclaimed address for themselves only', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const other = testEnv.authenticatedContext(OTHER_ALLOWED).firestore();
+      const ref = senderRef(db, 'bank@gmail.com');
+
+      await assertFails(setDoc(ref, { uid: OTHER_ALLOWED }));
+      await assertFails(
+        setDoc(senderRef(db, 'Bank@gmail.com'), { uid: OWNER })
+      );
+      await assertFails(setDoc(ref, { uid: OWNER, extra: true }));
+      await assertSucceeds(setDoc(ref, { uid: OWNER }));
+      await assertSucceeds(updateDoc(ref, { audience: '123.apps' }));
+      await assertSucceeds(getDoc(ref));
+
+      // Already claimed: the other user can neither take it nor see it.
+      const otherRef = senderRef(other, 'bank@gmail.com');
+      await assertFails(setDoc(otherRef, { uid: OTHER_ALLOWED }));
+      await assertFails(getDoc(otherRef));
+      await assertFails(deleteDoc(otherRef));
+
+      await assertFails(updateDoc(ref, { uid: OTHER_ALLOWED }));
+      await assertSucceeds(deleteDoc(ref));
+    });
+
+    it('keeps the allowlist from signed-out and unlisted users', async () => {
+      const outsider = testEnv.authenticatedContext('someone-else').firestore();
+      await assertFails(
+        setDoc(senderRef(outsider, 'x@gmail.com'), { uid: 'someone-else' })
+      );
+      const anon = testEnv.unauthenticatedContext().firestore();
+      await assertFails(getDoc(senderRef(anon, 'x@gmail.com')));
     });
   });
 });

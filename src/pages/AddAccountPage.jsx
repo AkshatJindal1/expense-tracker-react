@@ -8,7 +8,7 @@ import {
 } from '../components/m3.jsx';
 import { useLocation } from 'react-router-dom';
 import { useAppData } from '../context/appData.js';
-import { parseSharePercent } from '../lib/transactions.js';
+import { parseLast4, parseSharePercent } from '../lib/transactions.js';
 
 export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
   const { openSelectionSheet } = useAppData();
@@ -23,10 +23,16 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
   );
   const [isJoint, setIsJoint] = useState(false);
   const [sharePercent, setSharePercent] = useState('50');
+  const [last4Text, setLast4Text] = useState(
+    (initialData?.last4 || []).join(', ')
+  );
   const [errors, setErrors] = useState({});
 
   const share = parseSharePercent(sharePercent);
   const isSplitwise = initialData?.type === 'Splitwise';
+  // Bank alert emails name accounts and cards by their last 4 digits.
+  const usesLast4 = type === 'Bank' || type === 'Credit Card';
+  const last4 = parseLast4(usesLast4 ? last4Text : '');
   const canClose =
     isEditing && Math.round((initialData.balance || 0) * 100) === 0;
 
@@ -37,6 +43,7 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
     if (!isEditing && isJoint) {
       if (share.error) newErrors.share = share.error;
     }
+    if (last4.error) newErrors.last4 = last4.error;
     return newErrors;
   };
 
@@ -47,7 +54,12 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
       return;
     }
 
-    const accountData = { id: initialData?.id, name, type };
+    const accountData = {
+      id: initialData?.id,
+      name,
+      type,
+      last4: last4.last4,
+    };
     // Balance and joint status are only set on creation. A joint account holds
     // its real balance; myShare is the user's part of its spending.
     if (!isEditing) {
@@ -108,6 +120,27 @@ export const AddAccountPage = ({ onSave, onBack, onDelete, onSetClosed }) => {
         />
         {errors.type && (
           <p className="text-error text-body-sm px-4 -mt-2">{errors.type}</p>
+        )}
+        {usesLast4 && (
+          <TextField
+            icon="pin"
+            label="Last 4 digits (optional)"
+            type="text"
+            inputMode="numeric"
+            value={last4Text}
+            onChange={(e) => {
+              setLast4Text(e.target.value);
+              if (errors.last4) setErrors({ ...errors, last4: '' });
+            }}
+            placeholder="e.g. 1234, 5678"
+            error={errors.last4}
+          />
+        )}
+        {usesLast4 && !errors.last4 && (
+          <p className="text-body-sm text-on-surface-variant px-4 -mt-1">
+            Account and card numbers as they appear in bank alerts, to match
+            imported emails.
+          </p>
         )}
         {!isEditing && (
           <div className="flex items-center gap-4 px-4 py-3 rounded-m3-md bg-surface-container-low">

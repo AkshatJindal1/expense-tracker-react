@@ -45,6 +45,7 @@ export const HomePage = ({ onNavigate, onEditTxn, onAdd }) => {
     accounts,
     allAccounts,
     categoriesById,
+    pending,
     showError,
   } = useAppData();
   const [expandedBalances, setExpandedBalances] = useState({}); // e.g., { 'Bank': true }
@@ -215,6 +216,21 @@ export const HomePage = ({ onNavigate, onEditTxn, onAdd }) => {
           </button>
         </div>
       </header>
+      {pending.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate('/inbox')}
+          className="w-full mb-4 flex items-center gap-4 rounded-m3-lg bg-secondary-container text-on-secondary-container px-4 py-3 text-left"
+        >
+          <span className="material-symbols-outlined">inbox</span>
+          <span className="flex-grow text-body-lg">
+            {pending.length === 1
+              ? '1 imported email to review'
+              : `${pending.length} imported emails to review`}
+          </span>
+          <span className="material-symbols-outlined">chevron_right</span>
+        </button>
+      )}
 
       <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         <div>
