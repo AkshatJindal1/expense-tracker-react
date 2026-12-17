@@ -22,9 +22,9 @@ Design: [email-import-plan.md](email-import-plan.md).
 Do this in every Gmail account whose alerts you want (e.g. the one banks email, and the one
 Swiggy / wallets email). Each other user of the app does the same in theirs.
 
-1. **Label and filter.** In Gmail, create the label `expense-import`. Then make a filter for the
+1. **Label and filter.** In Gmail, create the label `Transactions`. Then make a filter for the
    alert senders, e.g. `from:(alerts@hdfcbank.net OR alerts@axisbank.com)`, with
-   "Apply the label: expense-import". Only emails with this label ever leave Gmail.
+   "Apply the label: Transactions". Only emails with this label ever leave Gmail.
 2. **Script.** Open [script.google.com](https://script.google.com) signed in as that account →
    New project, name it "Expense import".
    - Project Settings → tick "Show appsscript.json manifest file in editor".
@@ -60,7 +60,7 @@ emails you if runs keep failing.
 | Execution log says | Fix |
 |---|---|
 | `Set the script property IMPORT_URL` | Step 2, script properties |
-| `Create the Gmail label "expense-import"` | Step 1 |
+| `Create the Gmail label "Transactions"` | Step 1 |
 | `Import failed (403): ... is not allowed` | Add the address in More → Email import |
 | `Import failed (403): ... does not match its allowlist entry` | Audience missing or wrong: run `setup()` again and copy it |
 | `Import failed (401)` | The identity scopes are missing: check `appsscript.json` was replaced, then run `setup()` again |

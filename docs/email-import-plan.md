@@ -21,7 +21,7 @@ OAuth token for Gmail is stored anywhere: Google's identity token proves which G
 account is calling.
 
 ```
-Gmail filter (per Gmail account) → label "expense-import"
+Gmail filter (per Gmail account) → label "Transactions"
       │
 Apps Script in that Gmail account (every 5 min)
       │  POST { messageId, from, subject, date, text }
@@ -45,7 +45,7 @@ each runs its own copy of the script and is on that user's allowlist.
 - Scopes: `gmail.readonly` (via the Gmail advanced service, so it cannot send, delete or
   change mail), `script.external_request`, `script.scriptapp`, `openid`, `userinfo.email`.
 - Script property `IMPORT_URL`. Nothing secret.
-- Every 5 minutes: messages matching `label:expense-import newer_than:2d` that were not sent
+- Every 5 minutes: messages matching `label:Transactions newer_than:2d` that were not sent
   before (ids remembered for 4 days in script properties) → POST plain text (or HTML as text).
   200 → remembered; 400 → logged and skipped; anything else → stops and retries next run.
 - `setup()`: checks the label, creates the trigger, logs the identity token's `email` and `aud`.
@@ -123,7 +123,7 @@ bank alert is the record, to avoid double counting.
 
 1. Firebase console: upgrade to Blaze, budget alert (e.g. ₹100).
 2. `cd functions && npm install`, `firebase deploy --only functions,firestore`.
-3. Per Gmail account: filter → label `expense-import`; new Apps Script project with the two
+3. Per Gmail account: filter → label `Transactions`; new Apps Script project with the two
    files; set `IMPORT_URL`; run `setup()`; add the logged email + audience in More → Email import.
 4. Add last 4 digits to accounts.
 

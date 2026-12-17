@@ -1,7 +1,7 @@
 // Expense tracker: email import (Google Apps Script).
 //
 // Runs inside one of your Gmail accounts, every 5 minutes. It sends the emails
-// that your Gmail filter labels "expense-import" (bank, card and wallet alerts)
+// that your Gmail filter labels "Transactions" (bank, card and wallet alerts)
 // to the expense tracker's importEmail function, which queues them for you to
 // review in the app. Nothing else in the mailbox is read or sent.
 //
@@ -12,7 +12,7 @@
 //
 // Setup: see docs/email-import-setup.md in the expense tracker repo.
 
-const LABEL = 'expense-import';
+const LABEL = 'Transactions';
 // How far back each run looks. Emails already sent are remembered for longer
 // than this, so each is sent once.
 const LOOK_BACK = 'newer_than:2d';
