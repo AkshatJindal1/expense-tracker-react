@@ -10,6 +10,8 @@ import {
 import {
   dismissPending,
   findSimilarTransaction,
+  getLinkedTransaction,
+  keepPending,
   newPendingQuery,
   pendingFromSnapshot,
 } from '../../src/lib/pendingStore.js';
@@ -145,6 +147,106 @@ describe('reviewing imported emails', () => {
         await getDoc(doc(db, 'users', uid, 'settings', 'merchantCategories'))
       ).exists()
     ).toBe(false);
+  });
+
+  it('adds an email and its Splitwise entry as one transaction with the split', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), 'users', uid, 'pending', 'splitwise_9'),
+        {
+          source: 'splitwise',
+          description: 'Dinner',
+          date: emailDate,
+          receivedAt: emailDate,
+          status: 'new',
+        }
+      );
+    });
+    const id = await saveTransaction(
+      db,
+      uid,
+      expense({
+        pendingId: 'gmail_a',
+        alsoPendingId: 'splitwise_9',
+        splitAmount: 200,
+      })
+    );
+    for (const pid of ['gmail_a', 'splitwise_9']) {
+      expect((await getDoc(pendingRef(pid))).data()).toMatchObject({
+        status: 'added',
+        transactionId: id,
+      });
+    }
+    const tx = (await getDoc(doc(db, 'users', uid, 'transactions', id))).data();
+    expect(tx.splitAmountPaise).toBe(20000);
+  });
+
+  it('puts a Splitwise split on a transaction already added, marking the item', async () => {
+    await saveAccount(db, uid, {
+      name: 'Splitwise',
+      type: 'Splitwise',
+      balance: 0,
+    });
+    const txId = await saveTransaction(db, uid, expense());
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), 'users', uid, 'pending', 'splitwise_9'),
+        {
+          source: 'splitwise',
+          status: 'changed',
+          transactionId: txId,
+          previous: { myOwed: 100 },
+          changedAt: emailDate,
+          date: emailDate,
+          receivedAt: emailDate,
+        }
+      );
+    });
+
+    const tx = await getLinkedTransaction(db, uid, txId);
+    expect(tx).toMatchObject({ id: txId, amount: 349, splitAmount: 0 });
+    await saveTransaction(db, uid, {
+      ...tx,
+      splitAmount: 249,
+      id: txId,
+      pendingId: 'splitwise_9',
+    });
+
+    const saved = (
+      await getDoc(doc(db, 'users', uid, 'transactions', txId))
+    ).data();
+    expect(saved.splitAmountPaise).toBe(24900);
+    const item = (await getDoc(pendingRef('splitwise_9'))).data();
+    expect(item).toMatchObject({ status: 'added', transactionId: txId });
+    expect(item).not.toHaveProperty('previous');
+    expect(item).not.toHaveProperty('changedAt');
+    expect(await getLinkedTransaction(db, uid, 'missing')).toBeNull();
+  });
+
+  it('lists Splitwise changes and keeps one as is', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), 'users', uid, 'pending', 'splitwise_9'),
+        {
+          source: 'splitwise',
+          status: 'changed',
+          transactionId: 't1',
+          previous: { myOwed: 100 },
+          changedAt: emailDate,
+          date: emailDate,
+          receivedAt: emailDate,
+        }
+      );
+    });
+    expect((await newPending()).map((i) => i.id).sort()).toEqual([
+      'gmail_a',
+      'gmail_b',
+      'splitwise_9',
+    ]);
+    await keepPending(db, uid, 'splitwise_9');
+    const item = (await getDoc(pendingRef('splitwise_9'))).data();
+    expect(item.status).toBe('added');
+    expect(item).not.toHaveProperty('previous');
   });
 
   it('dismissing one drops its text and takes it off the list', async () => {

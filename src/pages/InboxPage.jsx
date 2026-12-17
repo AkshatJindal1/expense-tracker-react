@@ -11,8 +11,21 @@ import {
 import {
   dismissPending,
   findSimilarTransaction,
+  getLinkedTransaction,
+  keepPending,
   merchantCategoriesRef,
+  removePending,
 } from '../lib/pendingStore.js';
+import {
+  pairWithAlerts,
+  splitwiseAmounts,
+  suggestFromSplitwise,
+} from '../lib/splitwiseParse.js';
+import {
+  ARCHIVED_READ_ONLY,
+  deleteTransactions,
+  saveTransaction,
+} from '../lib/transactionStore.js';
 import { APP_TIME_ZONE } from '../lib/transactions.js';
 
 const formatINR = (value) =>
@@ -69,18 +82,41 @@ const PickRow = ({ label, value, onClick }) => (
   </button>
 );
 
+const isSplitwise = (item) => item.source === 'splitwise';
+
+const formatMoney = (amount, currency) =>
+  currency === 'INR' ? formatINR(amount) : `${currency} ${amount}`;
+
+/** What Splitwise says about an item, in place of an email's text. */
+const splitwiseDetails = (item) =>
+  [
+    item.description,
+    `Total ${formatMoney(item.cost, item.currency)}`,
+    `You paid ${formatMoney(item.myPaid, item.currency)}`,
+    `Your share ${formatMoney(item.myOwed, item.currency)}`,
+    item.others?.length ? `With ${item.others.join(', ')}` : null,
+    item.category ? `Splitwise category: ${item.category}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
 const EmailText = ({ item }) => (
   <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-m3-md bg-surface-container p-3 text-body-sm text-on-surface-variant font-sans">
-    {`From: ${item.from}\nSubject: ${item.subject}\n\n${item.text}`}
+    {isSplitwise(item)
+      ? splitwiseDetails(item)
+      : `From: ${item.from}\nSubject: ${item.subject}\n\n${item.text}`}
   </pre>
 );
 
 /**
- * Review queue for imported bank alert emails (docs/email-import-plan.md).
- * Each email is read with src/lib/emailParse.js into a suggested
- * transaction; missing pieces (category, an account the email can't name)
- * are picked here or in the full form (Edit). Adding goes through
- * saveTransaction with `pendingId`, which marks the email added.
+ * Review queue for imported bank alert emails (docs/email-import-plan.md)
+ * and Splitwise activity (functions/src/splitwiseSync.js). Each item is
+ * read into a suggested transaction (src/lib/emailParse.js,
+ * src/lib/splitwiseParse.js); missing pieces (category, an account) are
+ * picked here or in the full form (Edit). Adding goes through
+ * saveTransaction with `pendingId`, which marks the item added. When you
+ * paid on Splitwise, the split goes onto the matching card alert in the
+ * Inbox, or onto the transaction already added for it.
  */
 export const InboxPage = ({ onBack, onAdd, onEdit }) => {
   const {
@@ -115,6 +151,21 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
   const items = useMemo(
     () =>
       pending.map((email) => {
+        if (isSplitwise(email)) {
+          if (email.status === 'changed') {
+            return { ...email, alert: { kind: 'changed' }, suggestion: null };
+          }
+          return {
+            ...email,
+            subject: email.description,
+            alert: { kind: 'transaction', merchant: email.description },
+            suggestion: suggestFromSplitwise(email, {
+              accounts,
+              categories,
+              merchantCategories,
+            }),
+          };
+        }
         const alert = parseAlert(email);
         const suggestion =
           alert.kind === 'transaction'
@@ -130,7 +181,17 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
       }),
     [pending, accounts, categories, user?.displayName, merchantCategories]
   );
-  const duplicates = useMemo(() => possibleDuplicates(items), [items]);
+  const duplicates = useMemo(
+    () => possibleDuplicates(items.filter((i) => !isSplitwise(i))),
+    [items]
+  );
+  // Splitwise item id → email item id, and the reverse.
+  const pairs = useMemo(() => pairWithAlerts(items), [items]);
+  const pairedSplitwise = useMemo(
+    () => new Map([...pairs].map(([sw, email]) => [email, sw])),
+    [pairs]
+  );
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
   // Already added by hand? One query per email, by amount.
   useEffect(() => {
@@ -175,17 +236,22 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
         }))
     );
 
-  const accountOptions = accounts
-    .filter((a) => a.type !== 'Splitwise')
-    .map((a) => ({ value: a.id, label: a.name }));
+  const accountOptions = (item) =>
+    accounts
+      .filter((a) => isSplitwise(item) || a.type !== 'Splitwise')
+      .map((a) => ({ value: a.id, label: a.name }));
   const categoryOptions = (type) =>
     categories
       .filter((c) => c.transactionType === type)
       .map((c) => ({ value: c.id, label: c.name }))
       .sort((a, b) => a.label.localeCompare(b.label));
 
+  /** The Splitwise item whose split goes onto this email, if any. */
+  const splitFor = (item) => byId.get(pairedSplitwise.get(item.id));
+
   const toTransaction = (item) => {
     const tx = withOverrides(item);
+    const sw = splitFor(item);
     return {
       type: tx.type,
       amount: tx.amount,
@@ -196,11 +262,75 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
       notes: tx.foreign
         ? `${tx.notes} (${tx.foreign.currency} ${tx.foreign.amount})`.trim()
         : tx.notes,
-      splitAmount: 0,
+      splitAmount: sw ? sw.suggestion.splitAmount : tx.splitAmount || 0,
       pendingId: item.id,
+      alsoPendingId: sw?.id,
       rememberMerchant: item.alert.merchant,
     };
   };
+
+  const run = async (item, action, message) => {
+    setBusy((b) => ({ ...b, [item.id]: true }));
+    try {
+      await action();
+    } catch (err) {
+      console.error(message, err);
+      showError(
+        err?.message === ARCHIVED_READ_ONLY ? ARCHIVED_READ_ONLY : message
+      );
+    } finally {
+      setBusy((b) => ({ ...b, [item.id]: false }));
+    }
+  };
+
+  /** Saves a transaction already added with new amounts, marking `item`. */
+  const updateLinked = (item, txId, changes) =>
+    run(
+      item,
+      async () => {
+        const tx = await getLinkedTransaction(db, user.uid, txId);
+        if (!tx) throw new Error('The transaction no longer exists.');
+        await saveTransaction(db, user.uid, {
+          ...tx,
+          ...changes,
+          id: txId,
+          pendingId: item.id,
+        });
+      },
+      'Could not update the transaction. Please try again.'
+    );
+
+  /** "You paid": the split goes onto the transaction already added. */
+  const handleAddSplit = (item) =>
+    updateLinked(item, similar[item.id], {
+      splitAmount: item.suggestion.splitAmount,
+    });
+
+  /** Changed on Splitwise: the linked transaction takes the new amounts. */
+  const handleApplyChange = (item) => {
+    const { amount, splitAmount } = splitwiseAmounts(item);
+    return updateLinked(item, item.transactionId, {
+      amount,
+      ...(splitAmount > 0 || item.previous?.myPaid > 0 ? { splitAmount } : {}),
+    });
+  };
+
+  const handleDeleteLinked = (item) =>
+    run(
+      item,
+      async () => {
+        await deleteTransactions(db, user.uid, [item.transactionId]);
+        await removePending(db, user.uid, item.id);
+      },
+      'Could not delete the transaction. Please try again.'
+    );
+
+  const handleKeep = (item) =>
+    run(
+      item,
+      () => keepPending(db, user.uid, item.id),
+      'Could not update it. Please try again.'
+    );
 
   const handleAdd = async (item) => {
     setBusy((b) => ({ ...b, [item.id]: true }));
@@ -235,13 +365,22 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
     }
   };
 
-  const toReview = items.filter((i) => i.alert.kind === 'transaction');
+  // A paired Splitwise item shows on its email's card instead.
+  const toReview = items.filter(
+    (i) => i.alert.kind === 'transaction' && !pairs.has(i.id)
+  );
+  const changed = items.filter((i) => i.alert.kind === 'changed');
   const unrecognised = items.filter((i) => i.alert.kind === 'unrecognised');
   const ignored = items.filter((i) => i.alert.kind === 'ignored');
 
   const renderSuggestion = (item) => {
     const tx = withOverrides(item);
     const name = (id) => accountsById[id]?.name;
+    const sw = splitFor(item);
+    const split = sw ? sw.suggestion.splitAmount : tx.splitAmount || 0;
+    // "You paid" on Splitwise, already added from the bank alert.
+    const addSplit =
+      isSplitwise(item) && tx.role === 'youPaid' && !!similar[item.id];
     return (
       <div
         key={item.id}
@@ -258,6 +397,9 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
               </span>
             </p>
             <p className="text-body-md text-on-surface-variant truncate">
+              {isSplitwise(item) && (
+                <span className="font-medium text-primary">Splitwise · </span>
+              )}
               {tx.notes || item.subject}
             </p>
           </div>
@@ -266,14 +408,22 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
           </span>
         </div>
 
-        {(duplicates.has(item.id) || similar[item.id] || tx.foreign) && (
+        {(duplicates.has(item.id) || similar[item.id] || tx.foreign || sw) && (
           <div className="flex flex-wrap gap-2">
             {duplicates.has(item.id) && (
               <Badge icon="content_copy">Possible duplicate alert</Badge>
             )}
-            {similar[item.id] && (
-              <Badge icon="history">Possibly already added</Badge>
+            {sw && (
+              <Badge icon="group">Split on Splitwise: {sw.description}</Badge>
             )}
+            {similar[item.id] &&
+              (addSplit ? (
+                <Badge icon="history">
+                  Matches a transaction already added
+                </Badge>
+              ) : (
+                <Badge icon="history">Possibly already added</Badge>
+              ))}
             {tx.foreign && (
               <Badge icon="currency_exchange">Enter the ₹ amount</Badge>
             )}
@@ -285,27 +435,43 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
             <PickRow
               label={tx.type === 'Transfer' ? 'From' : 'Account'}
               value={name(tx.sourceId)}
-              onClick={() => pick(item, 'sourceId', 'From', accountOptions)}
+              onClick={() =>
+                pick(item, 'sourceId', 'From', accountOptions(item))
+              }
             />
           )}
           {tx.type !== 'Expense' && (
             <PickRow
               label={tx.type === 'Transfer' ? 'To' : 'Account'}
               value={name(tx.destinationId)}
-              onClick={() => pick(item, 'destinationId', 'To', accountOptions)}
+              onClick={() =>
+                pick(item, 'destinationId', 'To', accountOptions(item))
+              }
             />
           )}
           <PickRow
             label={
-              tx.categoryRemembered && !overrides[item.id]?.categoryId
-                ? 'Category (as last time)'
-                : 'Category'
+              overrides[item.id]?.categoryId
+                ? 'Category'
+                : tx.categoryRemembered
+                  ? 'Category (as last time)'
+                  : tx.categoryGuessed
+                    ? 'Category (guessed)'
+                    : 'Category'
             }
             value={categoriesById[tx.categoryId]?.name}
             onClick={() =>
               pick(item, 'categoryId', 'Category', categoryOptions(tx.type))
             }
           />
+          {split > 0 && (
+            <div className="flex items-center justify-between gap-3 py-1.5">
+              <span className="text-body-md text-on-surface-variant">
+                Split (others' part)
+              </span>
+              <span className="text-body-md">{formatINR(split)}</span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -314,18 +480,96 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
               setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))
             }
           >
-            {expanded[item.id] ? 'Hide email' : 'Email'}
+            {expanded[item.id]
+              ? 'Hide'
+              : isSplitwise(item)
+                ? 'Details'
+                : 'Email'}
           </Button>
           <div className="flex gap-1">
             <Button onClick={() => handleDismiss(item)}>Dismiss</Button>
             <Button onClick={() => handleEdit(item)}>Edit</Button>
-            <Button
-              filled
-              disabled={!isComplete(tx) || busy[item.id]}
-              onClick={() => handleAdd(item)}
-            >
-              Add
+            {addSplit ? (
+              <Button
+                filled
+                disabled={!tx.splitAmount || busy[item.id]}
+                onClick={() => handleAddSplit(item)}
+              >
+                Add split to it
+              </Button>
+            ) : (
+              <Button
+                filled
+                disabled={!isComplete(tx) || busy[item.id]}
+                onClick={() => handleAdd(item)}
+              >
+                Add
+              </Button>
+            )}
+          </div>
+        </div>
+        {expanded[item.id] && <EmailText item={item} />}
+        {expanded[item.id] && sw && <EmailText item={sw} />}
+      </div>
+    );
+  };
+
+  /** An added Splitwise item edited or deleted on Splitwise since. */
+  const renderChanged = (item) => {
+    const before = item.previous
+      ? splitwiseAmounts({ ...item, ...item.previous }).amount
+      : null;
+    const after = splitwiseAmounts(item).amount;
+    const canApply = !item.deleted && item.currency === 'INR';
+    return (
+      <div
+        key={item.id}
+        className="rounded-m3-lg bg-surface-container-low p-4 space-y-1"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-body-lg min-w-0 truncate">{item.description}</p>
+          <span className="shrink-0 text-body-sm text-on-surface-variant">
+            {formatWhen(item.date)}
+          </span>
+        </div>
+        <p className="text-body-md text-on-surface-variant">
+          {item.deleted
+            ? 'Deleted on Splitwise. Your transaction is still there.'
+            : `Now ${formatMoney(after, item.currency)}${
+                before != null && before !== after
+                  ? ` (was ${formatMoney(before, item.previous.currency || item.currency)})`
+                  : ''
+              }. Your transaction still has the old amounts.`}
+        </p>
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Button
+            onClick={() =>
+              setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))
+            }
+          >
+            {expanded[item.id] ? 'Hide' : 'Details'}
+          </Button>
+          <div className="flex gap-1">
+            <Button disabled={busy[item.id]} onClick={() => handleKeep(item)}>
+              Keep as is
             </Button>
+            {item.deleted ? (
+              <Button
+                filled
+                disabled={busy[item.id]}
+                onClick={() => handleDeleteLinked(item)}
+              >
+                Delete it
+              </Button>
+            ) : (
+              <Button
+                filled
+                disabled={!canApply || busy[item.id]}
+                onClick={() => handleApplyChange(item)}
+              >
+                Update it
+              </Button>
+            )}
           </div>
         </div>
         {expanded[item.id] && <EmailText item={item} />}
@@ -368,8 +612,18 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
 
       {items.length === 0 && (
         <EmptyState icon="inbox">
-          Nothing to review. Imported bank alerts show up here.
+          Nothing to review. Imported bank alerts and Splitwise activity show up
+          here.
         </EmptyState>
+      )}
+
+      {changed.length > 0 && (
+        <>
+          <SectionHeading>
+            Changed on Splitwise ({changed.length})
+          </SectionHeading>
+          <div className="space-y-3">{changed.map(renderChanged)}</div>
+        </>
       )}
 
       {toReview.length > 0 && (

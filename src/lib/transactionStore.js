@@ -116,14 +116,31 @@ export const applyTransactionEffects = (
 /**
  * Creates the transaction, or replaces it when `transactionData.id` is set.
  * Takes rupees and ids. Returns the transaction id. A new transaction made
- * from an imported email passes `pendingId`: the email is marked added in
- * the same write, so it can't be added twice. With `rememberMerchant` (the
- * email's merchant name) the chosen category is kept for that merchant, so
- * the next email from it is suggested the same (users/{uid}/settings/
- * merchantCategories, see emailParse.js).
+ * from the Inbox passes `pendingId` (and `alsoPendingId` when an email and
+ * its Splitwise entry make one transaction): those items are marked added
+ * in the same write, so they can't be added twice. An edit may pass
+ * `pendingId` too (a Splitwise split put on an existing transaction, or a
+ * change on Splitwise applied). With `rememberMerchant` (the merchant name
+ * or Splitwise description) a new transaction's category is kept for that
+ * merchant, so the next one from it is suggested the same
+ * (users/{uid}/settings/merchantCategories, see emailParse.js).
  */
+/**
+ * Marks an Inbox item added. An email's text isn't kept once handled; a
+ * Splitwise item's record of a change on Splitwise goes once applied.
+ */
+const markPendingAdded = (writer, db, uid, pendingId, transactionId) =>
+  writer.update(doc(db, 'users', uid, 'pending', pendingId), {
+    status: 'added',
+    transactionId,
+    text: deleteField(),
+    previous: deleteField(),
+    changedAt: deleteField(),
+  });
+
 export const saveTransaction = async (db, uid, transactionData) => {
-  const { id, pendingId, rememberMerchant, ...data } = transactionData;
+  const { id, pendingId, alsoPendingId, rememberMerchant, ...data } =
+    transactionData;
   const transactionsRef = collection(db, 'users', uid, 'transactions');
   const accounts = await fetchAccounts(db, uid);
   const finalData = prepareTransaction(data, accounts);
@@ -137,6 +154,7 @@ export const saveTransaction = async (db, uid, transactionData) => {
       applyTransactionEffects(t, db, uid, snap.data(), -1, accounts);
       applyTransactionEffects(t, db, uid, finalData, 1, accounts);
       t.set(txRef, finalData); // replace, so dropped fields (myShare...) go
+      if (pendingId) markPendingAdded(t, db, uid, pendingId, id);
     });
     return id;
   }
@@ -145,12 +163,10 @@ export const saveTransaction = async (db, uid, transactionData) => {
   const batch = writeBatch(db);
   batch.set(txRef, finalData);
   if (pendingId) {
-    // The email text isn't kept once handled.
-    batch.update(doc(db, 'users', uid, 'pending', pendingId), {
-      status: 'added',
-      transactionId: txRef.id,
-      text: deleteField(),
-    });
+    markPendingAdded(batch, db, uid, pendingId, txRef.id);
+    if (alsoPendingId) {
+      markPendingAdded(batch, db, uid, alsoPendingId, txRef.id);
+    }
     const field = merchantCategoryField(finalData.type, rememberMerchant);
     if (field) {
       batch.set(

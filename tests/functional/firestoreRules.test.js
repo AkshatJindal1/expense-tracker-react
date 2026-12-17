@@ -269,6 +269,61 @@ describe('firestore.rules', () => {
       await assertSucceeds(deleteDoc(ref));
     });
 
+    it('keeps a Splitwise API key write-only for its owner', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const other = testEnv.authenticatedContext(OTHER_ALLOWED).firestore();
+      const link = (d, uid) => doc(d, 'splitwiseLinks', uid);
+      await assertSucceeds(setDoc(link(db, OWNER), { apiKey: 'abcdef123456' }));
+      await assertSucceeds(
+        setDoc(link(db, OWNER), { apiKey: 'replaced-key-1' })
+      );
+      await assertFails(getDoc(link(db, OWNER)));
+      await assertFails(
+        setDoc(link(db, OWNER), { apiKey: 'abcdef123456', cursor: 1 })
+      );
+      await assertFails(setDoc(link(db, OWNER), { apiKey: 'short' }));
+      await assertFails(setDoc(link(other, OWNER), { apiKey: 'abcdef123456' }));
+      await assertFails(deleteDoc(link(other, OWNER)));
+      await assertSucceeds(deleteDoc(link(db, OWNER)));
+    });
+
+    it('lets the owner read or clear the Splitwise status, never write it', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const ref = doc(db, 'users', OWNER, 'settings', 'splitwise');
+      await assertFails(setDoc(ref, { linked: true }));
+      await assertSucceeds(getDoc(ref));
+      await assertSucceeds(deleteDoc(ref));
+    });
+
+    it('lets the owner clear a Splitwise change record, never write one', async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(
+          doc(ctx.firestore(), 'users', OWNER, 'pending', 'splitwise_1'),
+          {
+            source: 'splitwise',
+            status: 'changed',
+            transactionId: 't1',
+            previous: { myOwed: 400 },
+            changedAt: new Date(),
+          }
+        );
+      });
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const ref = doc(db, 'users', OWNER, 'pending', 'splitwise_1');
+      await assertFails(updateDoc(ref, { previous: { myOwed: 1 } }));
+      await assertFails(updateDoc(ref, { myOwed: 1 }));
+      await assertFails(
+        updateDoc(ref, { status: 'changed', transactionId: 't2' })
+      );
+      await assertSucceeds(
+        updateDoc(ref, {
+          status: 'added',
+          previous: deleteField(),
+          changedAt: deleteField(),
+        })
+      );
+    });
+
     it('keeps merchant categories to their owner, as a map only', async () => {
       const db = testEnv.authenticatedContext(OWNER).firestore();
       const other = testEnv.authenticatedContext(OTHER_ALLOWED).firestore();
