@@ -15,6 +15,10 @@ import {
 import { toPaise } from './money.js';
 import { toJsDate } from './transactions.js';
 
+/** Category last chosen per merchant: { categories: { 'Expense|SWIGGY': id } }. */
+export const merchantCategoriesRef = (db, uid) =>
+  doc(db, 'users', uid, 'settings', 'merchantCategories');
+
 /** Query for the emails still to review. */
 export const newPendingQuery = (db, uid) =>
   query(collection(db, 'users', uid, 'pending'), where('status', '==', 'new'));

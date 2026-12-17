@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { onSnapshot } from 'firebase/firestore';
 import { EmptyState, SectionHeading, TopAppBar } from '../components/m3.jsx';
 import { useAppData } from '../context/appData.js';
 import { db } from '../firebase.js';
@@ -7,7 +8,11 @@ import {
   possibleDuplicates,
   suggestTransaction,
 } from '../lib/emailParse.js';
-import { dismissPending, findSimilarTransaction } from '../lib/pendingStore.js';
+import {
+  dismissPending,
+  findSimilarTransaction,
+  merchantCategoriesRef,
+} from '../lib/pendingStore.js';
 import { APP_TIME_ZONE } from '../lib/transactions.js';
 
 const formatINR = (value) =>
@@ -93,6 +98,19 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
   const [expanded, setExpanded] = useState({}); // id -> show email
   const [busy, setBusy] = useState({}); // id -> saving
   const [showIgnored, setShowIgnored] = useState(false);
+  // Category last chosen per merchant; live, so adding one email updates
+  // the suggestion for the next email from the same merchant.
+  const [merchantCategories, setMerchantCategories] = useState({});
+
+  useEffect(
+    () =>
+      onSnapshot(
+        merchantCategoriesRef(db, user.uid),
+        (snap) => setMerchantCategories(snap.data()?.categories || {}),
+        (err) => console.error('Merchant categories failed: ', err)
+      ),
+    [user.uid]
+  );
 
   const items = useMemo(
     () =>
@@ -105,11 +123,12 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
                 categories,
                 ownerName: user?.displayName,
                 emailDate: email.date,
+                merchantCategories,
               })
             : null;
         return { ...email, alert, suggestion };
       }),
-    [pending, accounts, categories, user?.displayName]
+    [pending, accounts, categories, user?.displayName, merchantCategories]
   );
   const duplicates = useMemo(() => possibleDuplicates(items), [items]);
 
@@ -179,6 +198,7 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
         : tx.notes,
       splitAmount: 0,
       pendingId: item.id,
+      rememberMerchant: item.alert.merchant,
     };
   };
 
@@ -276,7 +296,11 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
             />
           )}
           <PickRow
-            label="Category"
+            label={
+              tx.categoryRemembered && !overrides[item.id]?.categoryId
+                ? 'Category (as last time)'
+                : 'Category'
+            }
             value={categoriesById[tx.categoryId]?.name}
             onClick={() =>
               pick(item, 'categoryId', 'Category', categoryOptions(tx.type))

@@ -390,12 +390,30 @@ const findCategory = (categories, type, nameRe) =>
  * spend, whose rupee amount the bank posts later), date, sourceId,
  * destinationId, categoryId, notes. Missing pieces are null for the user to
  * fill in. `foreign` is set for non-INR amounts; `selfTransfer` when money
- * moved between the user's own accounts.
+ * moved between the user's own accounts. When the rules give no category,
+ * the one the user last chose for this merchant and type
+ * (`merchantCategories`, see merchantKey) is used and `categoryRemembered`
+ * is set.
  * @param {ReturnType<typeof parseAlert>} alert  a 'transaction' alert
  * @param {{ accounts: object[], categories: object[], ownerName?: string,
- *   emailDate: Date }} context
+ *   emailDate: Date, merchantCategories?: Record<string, string> }} context
  */
 export const suggestTransaction = (alert, context) => {
+  const suggestion = suggestByRules(alert, context);
+  if (suggestion.categoryId) return suggestion;
+  const categoryId = rememberedCategory(
+    context.merchantCategories,
+    suggestion.type,
+    alert.merchant,
+    context.categories
+  );
+  return categoryId
+    ? { ...suggestion, categoryId, categoryRemembered: true }
+    : suggestion;
+};
+
+/** Suggestion from the alert's own content and the user's account endings. */
+const suggestByRules = (alert, context) => {
   const { accounts, categories, ownerName, emailDate } = context;
   const account = findAccountByLast4(
     accounts,
@@ -514,4 +532,73 @@ export const possibleDuplicates = (items) => {
     }
   });
   return found;
+};
+
+// Trailing words banks add or cut short: "SWIGGY INSTAMART PRIVA",
+// "Swiggy Instamart Pvt Ltd" and "SWIGGY INSTAMART P" are one merchant.
+const COMPANY_SUFFIXES = new Set([
+  'P',
+  'PV',
+  'PVT',
+  'PR',
+  'PRI',
+  'PRIV',
+  'PRIVA',
+  'PRIVAT',
+  'PRIVATE',
+  'L',
+  'LT',
+  'LTD',
+  'LI',
+  'LIM',
+  'LIMI',
+  'LIMIT',
+  'LIMITE',
+  'LIMITED',
+  'CO',
+  'COM',
+  'INC',
+  'LLP',
+  'IN',
+  'IND',
+  'INDI',
+  'INDIA',
+]);
+
+/**
+ * A merchant name reduced to what stays the same across alerts: upper case,
+ * words only (anything with a digit, like a reference number, dropped),
+ * without a leading WWW or trailing company suffixes. Null when nothing is
+ * left.
+ */
+export const merchantKey = (merchant) => {
+  const words = String(merchant || '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter((w) => w && !/\d/.test(w));
+  if (words[0] === 'WWW') words.shift();
+  while (words.length > 1 && COMPANY_SUFFIXES.has(words.at(-1))) words.pop();
+  return words.length ? words.join(' ') : null;
+};
+
+/** Where a choice is kept in the merchantCategories map. */
+export const merchantCategoryField = (type, merchant) => {
+  const key = merchantKey(merchant);
+  return key ? `${type}|${key}` : null;
+};
+
+/**
+ * The category last chosen for this merchant and type, if it is still a
+ * visible category of that type.
+ */
+export const rememberedCategory = (map, type, merchant, categories) => {
+  const field = merchantCategoryField(type, merchant);
+  const id = field && map ? map[field] : null;
+  const category = id && categories.find((c) => c.id === id);
+  return category &&
+    category.transactionType === type &&
+    !category.hidden &&
+    !category.adjustment
+    ? id
+    : null;
 };

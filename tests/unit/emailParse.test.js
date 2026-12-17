@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findAccountByLast4,
   isOwnName,
+  merchantKey,
   parseAlert,
   parseDay,
   possibleDuplicates,
@@ -366,5 +367,68 @@ describe('possibleDuplicates', () => {
       { id: 'f', date: new Date(), alert: { kind: 'ignored' } },
     ];
     expect([...possibleDuplicates(items)].sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('merchantKey', () => {
+  it('treats the variants banks send as one merchant', () => {
+    for (const name of [
+      'SWIGGY INSTAMART PRIVA',
+      'Swiggy Instamart Pvt Ltd',
+      'SWIGGY INSTAMART P',
+      'swiggy  instamart private limited',
+    ]) {
+      expect(merchantKey(name)).toBe('SWIGGY INSTAMART');
+    }
+  });
+
+  it('drops reference numbers and a leading WWW', () => {
+    expect(merchantKey('NEFT/CITIN12345678901/ACME')).toBe('NEFT ACME');
+    expect(merchantKey('WWW*TRAVELB')).toBe('TRAVELB');
+  });
+
+  it('keeps a one-word merchant and has no key for nothing', () => {
+    expect(merchantKey('PVT')).toBe('PVT');
+    expect(merchantKey('')).toBeNull();
+    expect(merchantKey(null)).toBeNull();
+    expect(merchantKey('12345')).toBeNull();
+  });
+});
+
+describe('suggestTransaction with remembered categories', () => {
+  const accounts = [{ id: 'hdfc-cc', type: 'Credit Card', last4: ['8888'] }];
+  const categories = [
+    { id: 'groceries', name: 'Groceries', transactionType: 'Expense' },
+    { id: 'old', name: 'Old', transactionType: 'Expense', hidden: true },
+    { id: 'salary', name: 'Salary', transactionType: 'Income' },
+  ];
+  const email = fixture('hdfc-card-spend'); // GROCERY MART PRIVATE
+  const suggest = (merchantCategories) =>
+    suggestTransaction(parseAlert(email), {
+      accounts,
+      categories,
+      emailDate: email.date,
+      merchantCategories,
+    });
+
+  it('uses the category last chosen for the merchant', () => {
+    expect(suggest({ 'Expense|GROCERY MART': 'groceries' })).toMatchObject({
+      categoryId: 'groceries',
+      categoryRemembered: true,
+    });
+  });
+
+  it('ignores a choice for another type, a hidden or a missing category', () => {
+    for (const map of [
+      { 'Income|GROCERY MART': 'salary' },
+      { 'Expense|GROCERY MART': 'old' },
+      { 'Expense|GROCERY MART': 'deleted' },
+      { 'Expense|OTHER SHOP': 'groceries' },
+      undefined,
+    ]) {
+      const s = suggest(map);
+      expect(s.categoryId).toBeNull();
+      expect(s).not.toHaveProperty('categoryRemembered');
+    }
   });
 });
