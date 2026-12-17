@@ -109,6 +109,44 @@ describe('reviewing imported emails', () => {
     ).toBe(0);
   });
 
+  it('remembers the chosen category for the merchant, latest choice winning', async () => {
+    const ref = doc(db, 'users', uid, 'settings', 'merchantCategories');
+    await saveTransaction(
+      db,
+      uid,
+      expense({ pendingId: 'gmail_a', rememberMerchant: 'GROCERY MART PRIVA' })
+    );
+    expect((await getDoc(ref)).data()).toEqual({
+      categories: { 'Expense|GROCERY MART': 'food' },
+    });
+
+    await saveTransaction(
+      db,
+      uid,
+      expense({
+        pendingId: 'gmail_b',
+        rememberMerchant: 'Grocery Mart Pvt Ltd',
+        categoryId: 'groceries',
+      })
+    );
+    expect((await getDoc(ref)).data().categories).toEqual({
+      'Expense|GROCERY MART': 'groceries',
+    });
+  });
+
+  it('remembers nothing for transactions not from an email', async () => {
+    await saveTransaction(
+      db,
+      uid,
+      expense({ rememberMerchant: 'GROCERY MART PRIVA' })
+    );
+    expect(
+      (
+        await getDoc(doc(db, 'users', uid, 'settings', 'merchantCategories'))
+      ).exists()
+    ).toBe(false);
+  });
+
   it('dismissing one drops its text and takes it off the list', async () => {
     await dismissPending(db, uid, 'gmail_a');
     const email = (await getDoc(pendingRef('gmail_a'))).data();

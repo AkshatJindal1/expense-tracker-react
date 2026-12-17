@@ -269,6 +269,26 @@ describe('firestore.rules', () => {
       await assertSucceeds(deleteDoc(ref));
     });
 
+    it('keeps merchant categories to their owner, as a map only', async () => {
+      const db = testEnv.authenticatedContext(OWNER).firestore();
+      const other = testEnv.authenticatedContext(OTHER_ALLOWED).firestore();
+      const ref = (d, uid) =>
+        doc(d, 'users', uid, 'settings', 'merchantCategories');
+      await assertSucceeds(
+        setDoc(ref(db, OWNER), { categories: { 'Expense|SHOP': 'c1' } })
+      );
+      await assertSucceeds(getDoc(ref(db, OWNER)));
+      await assertFails(setDoc(ref(db, OWNER), { categories: 'x' }));
+      await assertFails(
+        setDoc(ref(db, OWNER), { categories: {}, extra: true })
+      );
+      await assertFails(getDoc(ref(other, OWNER)));
+      await assertFails(setDoc(ref(other, OWNER), { categories: {} }));
+      await assertFails(
+        setDoc(doc(db, 'users', OWNER, 'settings', 'other'), { a: 1 })
+      );
+    });
+
     it('keeps the allowlist from signed-out and unlisted users', async () => {
       const outsider = testEnv.authenticatedContext('someone-else').firestore();
       await assertFails(

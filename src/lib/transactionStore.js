@@ -28,6 +28,7 @@ import {
 } from './transactions.js';
 import { DAILY_ANALYTICS, MONTHLY_ANALYTICS, toPaise } from './money.js';
 import { archiveCutoff, findInactiveAccounts, planArchive } from './archive.js';
+import { merchantCategoryField } from './emailParse.js';
 
 const BATCH_LIMIT = 400;
 
@@ -116,10 +117,13 @@ export const applyTransactionEffects = (
  * Creates the transaction, or replaces it when `transactionData.id` is set.
  * Takes rupees and ids. Returns the transaction id. A new transaction made
  * from an imported email passes `pendingId`: the email is marked added in
- * the same write, so it can't be added twice.
+ * the same write, so it can't be added twice. With `rememberMerchant` (the
+ * email's merchant name) the chosen category is kept for that merchant, so
+ * the next email from it is suggested the same (users/{uid}/settings/
+ * merchantCategories, see emailParse.js).
  */
 export const saveTransaction = async (db, uid, transactionData) => {
-  const { id, pendingId, ...data } = transactionData;
+  const { id, pendingId, rememberMerchant, ...data } = transactionData;
   const transactionsRef = collection(db, 'users', uid, 'transactions');
   const accounts = await fetchAccounts(db, uid);
   const finalData = prepareTransaction(data, accounts);
@@ -147,6 +151,14 @@ export const saveTransaction = async (db, uid, transactionData) => {
       transactionId: txRef.id,
       text: deleteField(),
     });
+    const field = merchantCategoryField(finalData.type, rememberMerchant);
+    if (field) {
+      batch.set(
+        doc(db, 'users', uid, 'settings', 'merchantCategories'),
+        { categories: { [field]: finalData.categoryId } },
+        { merge: true }
+      );
+    }
   }
   applyTransactionEffects(batch, db, uid, finalData, 1, accounts);
   await batch.commit();

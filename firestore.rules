@@ -62,6 +62,15 @@ service cloud.firestore {
             || request.resource.data.text == resource.data.text);
     }
 
+    // Category last chosen per merchant for imported emails
+    // (src/lib/emailParse.js), written with the transaction.
+    match /users/{userId}/settings/merchantCategories {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['categories'])
+        && request.resource.data.categories is map;
+    }
+
     // Gmail addresses allowed to send emails to a user's pending queue
     // (functions/src/importEmail.js). An address belongs to one user: it can
     // be claimed only while unclaimed (a create; claiming an existing entry
