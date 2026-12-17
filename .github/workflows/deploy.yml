@@ -15,7 +15,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Use a current LTS version
+          node-version: '22' # Firebase CLI 16+ needs Node 22+
 
       - name: Install Dependencies
         run: npm install
