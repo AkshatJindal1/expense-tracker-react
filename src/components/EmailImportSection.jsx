@@ -1,11 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  EmptyState,
-  IconButton,
-  SectionHeading,
-  TextField,
-  TopAppBar,
-} from '../components/m3.jsx';
+import { EmptyState, IconButton, SectionHeading, TextField } from './m3.jsx';
 import { useAppData } from '../context/appData.js';
 import { db } from '../firebase.js';
 import {
@@ -18,7 +12,7 @@ import {
 // The Gmail accounts allowed to send alert emails to this user's review queue
 // (docs/email-import-setup.md). Each runs its own copy of the Apps Script;
 // setup() there logs the email and audience to enter here.
-export const EmailImportPage = ({ onBack }) => {
+export const EmailImportSection = () => {
   const { user, showError, showConfirmation } = useAppData();
   const [senders, setSenders] = useState(null);
   const [email, setEmail] = useState('');
@@ -77,8 +71,13 @@ export const EmailImportPage = ({ onBack }) => {
     });
 
   return (
-    <div className="page active px-4 pb-24 text-on-surface">
-      <TopAppBar title="Email import" onBack={onBack} />
+    <section>
+      <h2 className="text-title-lg mt-2 mb-1 px-1 flex items-center gap-2">
+        <span className="material-symbols-outlined text-on-surface-variant">
+          forward_to_inbox
+        </span>
+        Email
+      </h2>
 
       <p className="text-body-md text-on-surface-variant px-1 mb-4">
         Bank, card and wallet alert emails from these Gmail accounts are queued
@@ -161,6 +160,6 @@ export const EmailImportPage = ({ onBack }) => {
           </button>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
