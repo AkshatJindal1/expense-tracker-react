@@ -276,5 +276,36 @@ describe('reviewing imported emails', () => {
     expect(await find({ amount: 350 })).toBeNull();
     expect(await find({ accountId: bank })).toBeNull();
     expect(await find({ date: new Date('2026-12-16T09:00:00Z') })).toBeNull();
+    // Added by hand (no bank id): an alert with an id still matches.
+    expect(await find({ txnRef: '111' })).toBe(existing);
+  });
+
+  it('tells alerts apart by the bank transaction id stored when added', async () => {
+    const added = await saveTransaction(
+      db,
+      uid,
+      expense({ txnRef: '111', date: new Date('2026-12-10T09:00:00Z') })
+    );
+    expect(
+      (await getDoc(doc(db, 'users', uid, 'transactions', added))).data().txnRef
+    ).toBe('111');
+    const find = (txnRef) =>
+      findSimilarTransaction(db, uid, {
+        amount: 349,
+        date: new Date('2026-12-10T09:05:00Z'),
+        accountId: card,
+        txnRef,
+      });
+
+    expect(await find('111')).toBe(added);
+    expect(await find('222')).toBeNull(); // same amount and time, other payment
+    // Same id days later (a late duplicate alert) still matches.
+    expect(
+      await findSimilarTransaction(db, uid, {
+        amount: 349,
+        date: new Date('2026-12-14T09:00:00Z'),
+        txnRef: '111',
+      })
+    ).toBe(added);
   });
 });

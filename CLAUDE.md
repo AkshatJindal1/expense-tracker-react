@@ -55,7 +55,8 @@ users/{uid}/transactions/{id}  type ('Expense'|'Income'|'Transfer'), categoryId,
                                sourceId, destinationId (null: unused side or the partner),
                                amountPaise, splitAmountPaise, involvedAccountIds (for filtering),
                                myShare (joint Expense/Income), splitwiseAmountPaise (joint funding Transfers),
-                               archived, archivedCount (monthly summaries)
+                               archived, archivedCount (monthly summaries),
+                               txnRef (bank transaction id, when added from an alert email)
 users/{uid}/accounts/{id}      name, type (Bank|Credit Card|Wallet|Splitwise), balancePaise, myShare (joint only), closed
 users/{uid}/categories/{id}    name, transactionType, hidden, adjustment (the two balance-adjustment categories)
 analytics/{uid}/monthlyPaise/{YYYY-MM}     totals + per-category maps in paise, keyed by categoryId

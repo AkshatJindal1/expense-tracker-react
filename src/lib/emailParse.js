@@ -102,6 +102,16 @@ const partyOf = (reference) => {
     : reference;
 };
 
+/**
+ * The bank's transaction id in a payment reference: the UPI/IMPS reference
+ * number or NEFT UTR, e.g. 612345678901 in IMPS/P2A/612345678901/NAME.
+ * Null when there is none.
+ */
+export const txnIdOf = (reference) =>
+  String(reference || '')
+    .split('/')
+    .find((part) => /^[A-Z0-9]{8,}$/i.test(part) && /\d/.test(part)) ?? null;
+
 const PATTERNS = [
   // Axis credit card, subject "INR 1234 spent on credit card no. XX5555".
   {
@@ -165,6 +175,7 @@ const PATTERNS = [
         date: toInstant(m[5], m[6]),
         merchant: cardPayment ? null : by,
         reference: cardPayment ? null : by,
+        txnId: cardPayment ? null : txnIdOf(by),
         cardPaymentTo: cardPayment ? cardPayment[1] : null,
       };
     },
@@ -189,6 +200,7 @@ const PATTERNS = [
         date: toInstant(m[5], m[6]),
         merchant: partyOf(info),
         reference: info,
+        txnId: txnIdOf(info),
       };
     },
   },
@@ -210,6 +222,7 @@ const PATTERNS = [
         date: toInstant(m[4], m[5]),
         merchant: m[6],
         reference: m[6],
+        txnId: m[6],
       };
     },
   },
@@ -232,6 +245,8 @@ const PATTERNS = [
         last4: m[3],
         merchant: clean(party.split('/')[0]),
         reference: umrn ? umrn[1] : clean(party),
+        // A mandate's UMRN repeats every month: not a transaction id.
+        txnId: umrn ? null : txnIdOf(clean(party)),
         date: toInstant(m[5]),
         dateOnly: true,
       };
@@ -254,6 +269,7 @@ const PATTERNS = [
         last4: m[2],
         merchant: clean(m[4] || m[3]),
         reference: `UPI/${m[6]}/${clean(m[4] || m[3])}`,
+        txnId: m[6],
         date: toInstant(m[5]),
         dateOnly: true,
       };
@@ -276,6 +292,7 @@ const PATTERNS = [
         last4: m[2],
         merchant: clean(m[4]),
         reference: `UPI/${m[5]}/${clean(m[4])}`,
+        txnId: m[5],
         date: toInstant(m[3]),
         dateOnly: true,
       };
@@ -398,7 +415,8 @@ const NOT_TRANSACTIONS = [
  * @param {{ from: string, subject: string, text: string }} email
  * @returns {{ kind: 'transaction', bank: string, instrument: 'card'|'account',
  *   direction: 'debit'|'credit', currency: string, amount: number,
- *   last4: string, merchant: string|null, reference?: string|null,
+ *   last4: string, merchant: string|null, reference: string|null,
+ *   txnId: string|null (the bank's transaction id, when the alert has one),
  *   date: Date|null, dateOnly?: boolean, refund?: boolean,
  *   cardBillPayment?: boolean, cardPaymentTo?: string|null }
  *   | { kind: 'ignored' } | { kind: 'unrecognised' }}
@@ -413,6 +431,7 @@ export const parseAlert = ({ subject = '', text = '' }) => {
         bank: pattern.bank,
         merchant: null,
         reference: null,
+        txnId: null,
         ...fields,
       };
     }
@@ -585,10 +604,12 @@ const suggestedDate = (alert, emailDate) => {
 const DUPLICATE_WINDOW_MS = 15 * 60 * 1000;
 
 /**
- * Ids of emails that look like the same transaction as another one: same
- * card/account ending, currency and amount within 15 minutes (banks
- * sometimes send an alert twice; it may also be a real repeat charge, so the
- * user decides).
+ * Ids of emails that look like the same transaction as another one. When
+ * both alerts carry the bank's transaction id, only the same id counts
+ * (two real payments of the same amount have different ids). Otherwise:
+ * same card/account ending, currency and amount within 15 minutes (banks
+ * sometimes send an alert twice; it may also be a real repeat charge, so
+ * the user decides).
  * @param {{ id: string, alert: ReturnType<typeof parseAlert>, date: Date }[]} items
  * @returns {Set<string>}
  */
@@ -598,12 +619,14 @@ export const possibleDuplicates = (items) => {
   txs.forEach((a, i) => {
     for (const b of txs.slice(i + 1)) {
       const when = (x) => (x.alert.date || x.date)?.getTime() ?? 0;
-      if (
-        a.alert.last4 === b.alert.last4 &&
-        a.alert.currency === b.alert.currency &&
-        a.alert.amount === b.alert.amount &&
-        Math.abs(when(a) - when(b)) <= DUPLICATE_WINDOW_MS
-      ) {
+      const same =
+        a.alert.txnId && b.alert.txnId
+          ? a.alert.txnId === b.alert.txnId
+          : a.alert.last4 === b.alert.last4 &&
+            a.alert.currency === b.alert.currency &&
+            a.alert.amount === b.alert.amount &&
+            Math.abs(when(a) - when(b)) <= DUPLICATE_WINDOW_MS;
+      if (same) {
         found.add(a.id);
         found.add(b.id);
       }

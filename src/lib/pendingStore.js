@@ -75,14 +75,16 @@ export const dismissPending = (db, uid, id) =>
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The id of an existing transaction that looks like this one (same amount,
- * within a day, touching `accountId` if given), or null: probably added by
- * hand already.
+ * The id of an existing transaction that looks like this one, or null:
+ * probably added already. With the bank's transaction id (`txnRef`), a
+ * transaction carrying the same id matches whatever its date, and one
+ * carrying another id never does. Others (added by hand, no id) match on
+ * the same amount within a day, touching `accountId` if given.
  */
 export const findSimilarTransaction = async (
   db,
   uid,
-  { amount, date, accountId }
+  { amount, date, accountId, txnRef }
 ) => {
   const snap = await getDocs(
     query(
@@ -90,8 +92,13 @@ export const findSimilarTransaction = async (
       where('amountPaise', '==', toPaise(amount))
     )
   );
+  if (txnRef) {
+    const same = snap.docs.find((d) => d.data().txnRef === txnRef);
+    if (same) return same.id;
+  }
   const match = snap.docs.find((d) => {
     const tx = d.data();
+    if (txnRef && tx.txnRef) return false; // both known, and different
     const when = toJsDate(tx.date).getTime();
     return (
       Math.abs(when - date.getTime()) <= DAY_MS &&
