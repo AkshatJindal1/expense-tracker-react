@@ -43,7 +43,7 @@ Swiggy / wallets email). Each other user of the app does the same in theirs.
    Audience: 1234567890-abc.apps.googleusercontent.com
    ```
 
-4. **Allow it in the app.** More → Email import → add that email and audience.
+4. **Allow it in the app.** More → Auto import → Email → add that email and audience.
 5. **Optional backfill.** Run `importOlder` from the editor to send the last 30 days.
 
 From then on the script runs every 5 minutes. Executions (left sidebar) shows each run; Google
@@ -51,7 +51,7 @@ emails you if runs keep failing.
 
 ## Stopping
 
-- From one account: remove it in More → Email import (the function refuses it), and delete the
+- From one account: remove it in More → Auto import → Email (the function refuses it), and delete the
   trigger in that script's Triggers page.
 - Everything: delete the function in the Firebase console.
 
@@ -61,7 +61,7 @@ emails you if runs keep failing.
 |---|---|
 | `Set the script property IMPORT_URL` | Step 2, script properties |
 | `Create the Gmail label "Transactions"` | Step 1 |
-| `Import failed (403): ... is not allowed` | Add the address in More → Email import |
+| `Import failed (403): ... is not allowed` | Add the address in More → Auto import → Email |
 | `Import failed (403): ... does not match its allowlist entry` | Audience missing or wrong: run `setup()` again and copy it |
 | `Import failed (401)` | The identity scopes are missing: check `appsscript.json` was replaced, then run `setup()` again |
 | `Skipped <id>: ...` | The email was malformed or too long; it is skipped, not retried |

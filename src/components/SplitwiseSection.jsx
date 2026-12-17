@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { onSnapshot } from 'firebase/firestore';
-import { SectionHeading, TextField, TopAppBar } from '../components/m3.jsx';
+import { SectionHeading, TextField } from './m3.jsx';
 import { useAppData } from '../context/appData.js';
 import { db, functions } from '../firebase.js';
 import { APP_TIME_ZONE, toJsDate } from '../lib/transactions.js';
@@ -45,7 +45,7 @@ const describeCounts = (counts = {}) => {
  * Links a Splitwise account so its activity shows up in the Inbox
  * (functions/src/splitwiseSync.js). The key is write-only from here.
  */
-export const SplitwisePage = ({ onBack }) => {
+export const SplitwiseSection = () => {
   const { user, showConfirmation, showError } = useAppData();
   const [status, setStatus] = useState(undefined);
   const [apiKey, setApiKey] = useState('');
@@ -119,8 +119,13 @@ export const SplitwisePage = ({ onBack }) => {
   const linked = !!status?.linked;
 
   return (
-    <div className="page active px-4 pb-24 text-on-surface">
-      <TopAppBar title="Splitwise" onBack={onBack} />
+    <section>
+      <h2 className="text-title-lg mt-2 mb-1 px-1 flex items-center gap-2">
+        <span className="material-symbols-outlined text-on-surface-variant">
+          group
+        </span>
+        Splitwise
+      </h2>
 
       <p className="text-body-md text-on-surface-variant px-1 mb-4">
         Expenses and settle-ups on Splitwise come to your Inbox to review, every
@@ -197,6 +202,6 @@ export const SplitwisePage = ({ onBack }) => {
           </Button>
         </div>
       </div>
-    </div>
+    </section>
   );
 };

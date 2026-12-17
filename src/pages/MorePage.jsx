@@ -105,20 +105,14 @@ export const MorePage = ({ onSignOut }) => {
         <Row
           icon="inbox"
           label="Inbox"
-          supporting="Imported bank alerts to review"
+          supporting="Imported transactions to review"
           onClick={() => navigate('/inbox')}
         />
         <Row
-          icon="forward_to_inbox"
-          label="Email import"
-          supporting="Gmail accounts that send bank alerts"
-          onClick={() => navigate('/email-import')}
-        />
-        <Row
-          icon="group"
-          label="Splitwise"
-          supporting="Bring Splitwise expenses to the Inbox"
-          onClick={() => navigate('/splitwise')}
+          icon="sync"
+          label="Auto import"
+          supporting="Bank alert emails and Splitwise"
+          onClick={() => navigate('/auto-import')}
         />
       </div>
 

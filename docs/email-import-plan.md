@@ -124,7 +124,7 @@ bank alert is the record, to avoid double counting.
 1. Firebase console: upgrade to Blaze, budget alert (e.g. ₹100).
 2. `cd functions && npm install`, `firebase deploy --only functions,firestore`.
 3. Per Gmail account: filter → label `Transactions`; new Apps Script project with the two
-   files; set `IMPORT_URL`; run `setup()`; add the logged email + audience in More → Email import.
+   files; set `IMPORT_URL`; run `setup()`; add the logged email + audience in More → Auto import → Email.
 4. Add last 4 digits to accounts.
 
 ## Order of work

@@ -68,7 +68,7 @@ export const syncSplitwise = onSchedule(
   }
 );
 
-// "Sync now" from More -> Splitwise, for the signed-in user only; also how
+// "Sync now" from More -> Auto import -> Splitwise, for the signed-in user only; also how
 // the app checks a key right after linking.
 export const syncSplitwiseNow = onCall(
   { region: 'asia-south1', maxInstances: 2 },
