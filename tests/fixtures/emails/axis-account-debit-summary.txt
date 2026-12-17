@@ -1,0 +1,28 @@
+From: <alerts@axis.bank.in>
+Subject: INR 100.00 was debited from your A/c no. XX3333.
+Date: 2026-12-17T14:39:24.000Z
+
+17-12-2026
+Dear Test User,
+Here's the summary of your transaction:
+Amount Debited:
+INR 100.00
+Account Number:
+XX3333
+Date & Time:
+17-12-26, 20:09:24 IST
+Transaction Info:
+UPI/P2A/333300003333/TEST FRIEND
+If this transaction was not initiated by you:
+To block UPI:
+SMS BLOCKUPI <Customer ID> to +919951860002 from your registered mobile
+number.
+Call us at:
+18001035577 (Toll Free)
+18604195555 (Charges Applicable)
+Always open to help you.
+Regards,
+Axis Bank Ltd.
+****This is a system generated communication and does not require
+signature. ****
+E003598217_09_2024

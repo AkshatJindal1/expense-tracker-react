@@ -1,0 +1,18 @@
+From: HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>
+Subject: ❗ You have done a UPI txn. Check details!
+Date: 2026-12-17T14:38:00.000Z
+
+Dear Customer,
+Greetings from HDFC Bank!
+Rs.100.00 is debited from your account ending 7777 towards VPA
+*********f111@oksbi (TEST FRIEND) on 17-12-26.
+UPI transaction reference no.: 111100001111.
+If you did not authorize this transaction, please report it immediately at:
+a. When in India (Toll free): 1800 258 6161
+b. When abroad: 9122 61606160
+c. Or SMS 'BLOCK UPI' to 7308080808.
+We're here to support you in every step of the way.
+Warm regards,
+HDFC Bank
+For more details on Service charges and Fees, click here.
+© HDFC Bank
