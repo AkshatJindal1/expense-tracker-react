@@ -1,0 +1,24 @@
+From: Axis Bank Alerts <alerts@axis.bank.in>
+Subject: INR 100.00 was credited to your A/c.
+Date: 2026-12-17T14:57:36.000Z
+
+17-12-2026
+Dear Test User,
+Here's the summary of your transaction:
+Amount Credited:
+INR 100.00
+Account Number:
+XX3333
+Date & Time:
+17-12-26, 20:27:36 IST
+Transaction Info:
+UPI/P2A/444400004444/TESTFRIEND/HDFC/UPI
+Feel free to connect with us for any clarification.
+Call us at:
+18001035577 (Toll Free)
+18604195555 (Charges Applicable)
+Always open to help you.
+Regards,
+Axis Bank Ltd.
+****This is a system generated email and does not require signature. ****
+E003598117_09_2024

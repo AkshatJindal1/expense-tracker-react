@@ -132,6 +132,50 @@ describe('parseAlert: one test per sample email', () => {
       last4: '4444',
       date: ist('2026-05-18T00:00:00'),
     },
+    'axis-account-debit-summary': {
+      bank: 'Axis',
+      instrument: 'account',
+      direction: 'debit',
+      currency: 'INR',
+      amount: 100,
+      last4: '3333',
+      merchant: 'TEST FRIEND',
+      reference: 'UPI/P2A/333300003333/TEST FRIEND',
+      date: ist('2026-12-17T20:09:24'),
+    },
+    'axis-account-credit-summary': {
+      bank: 'Axis',
+      instrument: 'account',
+      direction: 'credit',
+      amount: 100,
+      last4: '3333',
+      merchant: 'TESTFRIEND',
+      reference: 'UPI/P2A/444400004444/TESTFRIEND/HDFC/UPI',
+      date: ist('2026-12-17T20:27:36'),
+    },
+    'hdfc-account-upi-debit': {
+      bank: 'HDFC',
+      instrument: 'account',
+      direction: 'debit',
+      currency: 'INR',
+      amount: 100,
+      last4: '7777',
+      merchant: 'TEST FRIEND',
+      reference: 'UPI/111100001111/TEST FRIEND',
+      date: ist('2026-12-17T00:00:00'),
+      dateOnly: true,
+    },
+    'hdfc-account-upi-credit': {
+      bank: 'HDFC',
+      instrument: 'account',
+      direction: 'credit',
+      amount: 1000,
+      last4: '7777',
+      merchant: 'TEST FRIEND',
+      reference: 'UPI/222200002222/TEST FRIEND',
+      date: ist('2026-12-17T00:00:00'),
+      dateOnly: true,
+    },
     'icici-card-payment-received': {
       direction: 'credit',
       cardBillPayment: true,
@@ -319,6 +363,42 @@ describe('suggestTransaction', () => {
       amount: 1499.82,
       destinationId: 'icici-cc',
       categoryId: 'refund',
+    });
+  });
+
+  it('UPI payments: Expense from, or Income to, the bank account', () => {
+    expect(suggest('hdfc-account-upi-debit')).toMatchObject({
+      type: 'Expense',
+      amount: 100,
+      sourceId: 'hdfc-sb',
+      notes: 'TEST FRIEND',
+      selfTransfer: false,
+    });
+    expect(suggest('axis-account-debit-summary')).toMatchObject({
+      type: 'Expense',
+      amount: 100,
+      sourceId: 'axis-sb',
+      date: ist('2026-12-17T20:09:24'),
+    });
+    expect(suggest('hdfc-account-upi-credit')).toMatchObject({
+      type: 'Income',
+      amount: 1000,
+      destinationId: 'hdfc-sb',
+    });
+    expect(suggest('axis-account-credit-summary')).toMatchObject({
+      type: 'Income',
+      amount: 100,
+      destinationId: 'axis-sb',
+    });
+  });
+
+  it('UPI to or from your own name: a Transfer', () => {
+    expect(
+      suggest('hdfc-account-upi-debit', { ownerName: 'Test Friend' })
+    ).toMatchObject({
+      type: 'Transfer',
+      sourceId: 'hdfc-sb',
+      selfTransfer: true,
     });
   });
 

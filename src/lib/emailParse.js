@@ -91,6 +91,17 @@ const clean = (text) =>
  * fields or null. `instrument` is 'card' or 'account'; `direction` is
  * 'debit' (money out of it) or 'credit' (money into it).
  */
+/**
+ * The other party in a payment reference like UPI/P2A/123/NAME or
+ * IMPS/P2A/123/NAME/BANK: its fourth part. Anything else as it is.
+ */
+const partyOf = (reference) => {
+  const parts = reference.split('/');
+  return /^(UPI|IMPS|NEFT|RTGS)$/i.test(parts[0]) && parts[3]
+    ? clean(parts[3])
+    : reference;
+};
+
 const PATTERNS = [
   // Axis credit card, subject "INR 1234 spent on credit card no. XX5555".
   {
@@ -158,6 +169,29 @@ const PATTERNS = [
       };
     },
   },
+  // Axis account, "summary of your transaction" layout (subjects "INR 100.00
+  // was debited from your A/c no. XX3333." / "... was credited to your A/c.").
+  {
+    bank: 'Axis',
+    match: ({ flat }) => {
+      const m =
+        /Amount (Debited|Credited): (\w{3}) ([\d,.]+) Account Number: XX(\d{4}) Date & Time: (\S+), (\d{2}:\d{2}:\d{2}) IST Transaction Info: (.+?) (?:If this|Feel free|Call us|Always open|Regards)/.exec(
+          flat
+        );
+      if (!m) return null;
+      const info = clean(m[7]);
+      return {
+        instrument: 'account',
+        direction: m[1] === 'Debited' ? 'debit' : 'credit',
+        currency: m[2],
+        amount: parseAmount(m[3]),
+        last4: m[4],
+        date: toInstant(m[5], m[6]),
+        merchant: partyOf(info),
+        reference: info,
+      };
+    },
+  },
   // Axis "Credit notification".
   {
     bank: 'Axis',
@@ -199,6 +233,50 @@ const PATTERNS = [
         merchant: clean(party.split('/')[0]),
         reference: umrn ? umrn[1] : clean(party),
         date: toInstant(m[5]),
+        dateOnly: true,
+      };
+    },
+  },
+  // HDFC savings account UPI payment ("You have done a UPI txn").
+  {
+    bank: 'HDFC',
+    match: ({ flat }) => {
+      const m =
+        /Rs\.? ?([\d,.]+) is debited from your account ending (\d{4}) towards VPA (\S+)(?: \((.+?)\))? on (\d{1,2}-\d{1,2}-\d{2,4})\. UPI transaction reference no\.: ?(\w+)/.exec(
+          flat
+        );
+      if (!m) return null;
+      return {
+        instrument: 'account',
+        direction: 'debit',
+        currency: 'INR',
+        amount: parseAmount(m[1]),
+        last4: m[2],
+        merchant: clean(m[4] || m[3]),
+        reference: `UPI/${m[6]}/${clean(m[4] || m[3])}`,
+        date: toInstant(m[5]),
+        dateOnly: true,
+      };
+    },
+  },
+  // HDFC savings account UPI credit ("Account update for your HDFC Bank A/c").
+  {
+    bank: 'HDFC',
+    match: ({ flat }) => {
+      const m =
+        /Rs\.? ?([\d,.]+) has been successfully credited to your HDFC Bank account ending in (\d{4})\. Transaction Details: a\. Date: (\S+) b\. Sender: (.+?)(?: \(VPA: [^)]*\))? c\. UPI Reference No\.: ?(\w+)/.exec(
+          flat
+        );
+      if (!m) return null;
+      return {
+        instrument: 'account',
+        direction: 'credit',
+        currency: 'INR',
+        amount: parseAmount(m[1]),
+        last4: m[2],
+        merchant: clean(m[4]),
+        reference: `UPI/${m[5]}/${clean(m[4])}`,
+        date: toInstant(m[3]),
         dateOnly: true,
       };
     },
