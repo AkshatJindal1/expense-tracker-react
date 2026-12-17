@@ -83,7 +83,7 @@ export const EmailImportPage = ({ onBack }) => {
       <p className="text-body-md text-on-surface-variant px-1 mb-4">
         Bank, card and wallet alert emails from these Gmail accounts are queued
         for you to review. Only emails your Gmail filter labels
-        &quot;expense-import&quot; are sent.
+        &quot;Transactions&quot; are sent.
       </p>
 
       <SectionHeading>Allowed accounts</SectionHeading>

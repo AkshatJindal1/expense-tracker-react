@@ -163,8 +163,8 @@ export const AddTransactionPage = ({
       setNotes(prefill.notes || '');
       setDate(d.toLocaleDateString('en-CA'));
       setTime(d.toTimeString().slice(0, 5));
-      setIsSplit(false);
-      setSplitAmount('');
+      setIsSplit(prefill.splitAmount > 0);
+      setSplitAmount(prefill.splitAmount > 0 ? prefill.splitAmount : '');
     } else {
       const now = new Date();
       setTxType('Expense');
@@ -237,6 +237,7 @@ export const AddTransactionPage = ({
     if (!initialData && prefill?.pendingId) {
       transactionData.pendingId = prefill.pendingId;
       transactionData.rememberMerchant = prefill.rememberMerchant;
+      transactionData.alsoPendingId = prefill.alsoPendingId;
     }
     try {
       await onSave(transactionData);

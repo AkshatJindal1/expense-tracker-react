@@ -1,27 +1,37 @@
-// Reads and status changes for imported emails waiting for review
-// (users/{uid}/pending, created only by the importEmail function). Adding
-// one goes through saveTransaction with `pendingId`, which marks it added in
-// the same write. Once handled, an email's text is deleted; the importEmail
-// function's weekly prune removes pending docs after 30 days.
+// Reads and status changes for the Inbox: imported emails and Splitwise
+// items (users/{uid}/pending, created only by the importEmail and
+// syncSplitwise functions). Adding one goes through saveTransaction with
+// `pendingId`, which marks it added in the same write. Once handled, an
+// email's text is deleted; a weekly prune removes pending docs after 30
+// days (added Splitwise items after 180, as they link a transaction to its
+// Splitwise expense).
 import {
   collection,
+  deleteDoc,
   deleteField,
   doc,
+  getDoc,
   getDocs,
   query,
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { toPaise } from './money.js';
+import { toPaise, transactionConverter } from './money.js';
 import { toJsDate } from './transactions.js';
 
 /** Category last chosen per merchant: { categories: { 'Expense|SWIGGY': id } }. */
 export const merchantCategoriesRef = (db, uid) =>
   doc(db, 'users', uid, 'settings', 'merchantCategories');
 
-/** Query for the emails still to review. */
+/**
+ * Query for the items still to review: new ones, and added Splitwise items
+ * changed on Splitwise since.
+ */
 export const newPendingQuery = (db, uid) =>
-  query(collection(db, 'users', uid, 'pending'), where('status', '==', 'new'));
+  query(
+    collection(db, 'users', uid, 'pending'),
+    where('status', 'in', ['new', 'changed'])
+  );
 
 /** A pending doc with JS dates, as screens use it. */
 export const pendingFromSnapshot = (snap) => {
@@ -33,6 +43,28 @@ export const pendingFromSnapshot = (snap) => {
     receivedAt: toJsDate(data.receivedAt),
   };
 };
+
+/** A Splitwise change left as it is: the transaction stays as added. */
+export const keepPending = (db, uid, id) =>
+  updateDoc(doc(db, 'users', uid, 'pending', id), {
+    status: 'added',
+    previous: deleteField(),
+    changedAt: deleteField(),
+  });
+
+/** The stored transaction an Inbox item was added as, in rupees, or null. */
+export const getLinkedTransaction = async (db, uid, id) => {
+  const snap = await getDoc(
+    doc(db, 'users', uid, 'transactions', id).withConverter(
+      transactionConverter
+    )
+  );
+  return snap.exists() ? { ...snap.data(), id } : null;
+};
+
+/** Removes an Inbox item, e.g. after deleting its transaction. */
+export const removePending = (db, uid, id) =>
+  deleteDoc(doc(db, 'users', uid, 'pending', id));
 
 export const dismissPending = (db, uid, id) =>
   updateDoc(doc(db, 'users', uid, 'pending', id), {

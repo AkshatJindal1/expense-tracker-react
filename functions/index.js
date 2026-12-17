@@ -1,6 +1,6 @@
 // Cloud Functions. Deployed by hand: firebase deploy --only functions
 // (CI deploys hosting only). See docs/email-import-plan.md.
-import { onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
@@ -8,6 +8,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { OAuth2Client } from 'google-auth-library';
 import { handleImport } from './src/importEmail.js';
 import { prunePending } from './src/prunePending.js';
+import { splitwiseFetch, syncAll, syncUser } from './src/splitwiseSync.js';
 
 initializeApp();
 const db = getFirestore();
@@ -48,5 +49,40 @@ export const prunePendingEmails = onSchedule(
   async () => {
     const deleted = await prunePending({ db });
     logger.info(`prunePendingEmails deleted ${deleted} emails`);
+  }
+);
+
+// Every 15 minutes: Splitwise expenses changed since the last run go to each
+// linked user's review queue (Splitwise has no webhooks).
+export const syncSplitwise = onSchedule(
+  {
+    schedule: 'every 15 minutes',
+    timeZone: 'Asia/Kolkata',
+    region: 'asia-south1',
+  },
+  async () => {
+    const results = await syncAll({ db, fetchJson: splitwiseFetch });
+    for (const [uid, result] of Object.entries(results)) {
+      if (result.error) logger.warn('syncSplitwise', uid, result.cause);
+    }
+  }
+);
+
+// "Sync now" from More -> Splitwise, for the signed-in user only; also how
+// the app checks a key right after linking.
+export const syncSplitwiseNow = onCall(
+  { region: 'asia-south1', maxInstances: 2 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+    const result = await syncUser({ db, uid, fetchJson: splitwiseFetch });
+    if (result.linked === false) {
+      throw new HttpsError('failed-precondition', 'Splitwise is not linked.');
+    }
+    if (result.error) {
+      logger.warn('syncSplitwiseNow', uid, result.cause);
+      return { error: result.error };
+    }
+    return { counts: result };
   }
 );

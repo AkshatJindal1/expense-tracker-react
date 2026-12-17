@@ -225,8 +225,8 @@ export const HomePage = ({ onNavigate, onEditTxn, onAdd }) => {
           <span className="material-symbols-outlined">inbox</span>
           <span className="flex-grow text-body-lg">
             {pending.length === 1
-              ? '1 imported email to review'
-              : `${pending.length} imported emails to review`}
+              ? '1 imported item to review'
+              : `${pending.length} imported items to review`}
           </span>
           <span className="material-symbols-outlined">chevron_right</span>
         </button>

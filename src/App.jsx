@@ -53,6 +53,7 @@ import { AddAccountPage } from './pages/AddAccountPage.jsx';
 import { AddCategoryPage } from './pages/AddCategoryPage.jsx';
 import { CleanUpPage } from './pages/CleanUpPage.jsx';
 import { EmailImportPage } from './pages/EmailImportPage.jsx';
+import { SplitwisePage } from './pages/SplitwisePage.jsx';
 import { InboxPage } from './pages/InboxPage.jsx';
 import { ConfirmationModal } from './components/ConfirmationModal.jsx';
 import { Spinner } from './components/Spinner.jsx';
@@ -567,6 +568,10 @@ function App() {
               <Route
                 path="/email-import"
                 element={<EmailImportPage onBack={handleBack} />}
+              />
+              <Route
+                path="/splitwise"
+                element={<SplitwisePage onBack={handleBack} />}
               />
               <Route
                 path="/inbox"

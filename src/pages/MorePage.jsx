@@ -114,6 +114,12 @@ export const MorePage = ({ onSignOut }) => {
           supporting="Gmail accounts that send bank alerts"
           onClick={() => navigate('/email-import')}
         />
+        <Row
+          icon="group"
+          label="Splitwise"
+          supporting="Bring Splitwise expenses to the Inbox"
+          onClick={() => navigate('/splitwise')}
+        />
       </div>
 
       <h2 className="text-label-lg text-on-surface-variant mt-6 mb-2 px-1">

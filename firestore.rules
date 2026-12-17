@@ -33,6 +33,12 @@ service cloud.firestore {
         ['category', 'source', 'destination', 'involvedAccounts']);
     }
 
+    // On an update, `field` is unchanged or removed, never set.
+    function onlyRemoved(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] == resource.data[field];
+    }
+
     match /users/{userId}/transactions/{transactionId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
@@ -49,17 +55,36 @@ service cloud.firestore {
         && request.resource.data.balancePaise is int;
     }
 
-    // Emails waiting for review, queued only by the importEmail function
-    // (Admin SDK, which bypasses these rules). The app may only mark them
-    // added or dismissed, drop their text once handled, or delete them.
+    // Emails and Splitwise items waiting for review, queued only by the
+    // importEmail and syncSplitwise functions (Admin SDK, which bypasses
+    // these rules). The app may only mark them added or dismissed, drop
+    // their text or change details once handled, or delete them.
     match /users/{userId}/pending/{pendingId} {
       allow read, delete: if isOwner(userId);
       allow update: if isOwner(userId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'transactionId', 'text'])
+             .hasOnly(['status', 'transactionId', 'text', 'previous', 'changedAt'])
         && request.resource.data.status in ['new', 'added', 'dismissed']
-        && (!('text' in request.resource.data)
-            || request.resource.data.text == resource.data.text);
+        && onlyRemoved('text')
+        && onlyRemoved('previous')
+        && onlyRemoved('changedAt');
+    }
+
+    // A user's Splitwise API key (functions/src/splitwiseSync.js). The owner
+    // can set (replacing the whole doc) or delete it, but nobody can read
+    // it: only the server does. Sync state is added there by the server.
+    match /splitwiseLinks/{userId} {
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['apiKey'])
+        && request.resource.data.apiKey is string
+        && request.resource.data.apiKey.size() >= 10
+        && request.resource.data.apiKey.size() <= 200;
+      allow delete: if isOwner(userId);
+    }
+
+    // Splitwise sync status for the app, written by the server.
+    match /users/{userId}/settings/splitwise {
+      allow read, delete: if isOwner(userId);
     }
 
     // Category last chosen per merchant for imported emails

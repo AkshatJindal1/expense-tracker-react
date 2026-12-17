@@ -72,8 +72,9 @@
  * An imported email waiting for review, in users/{uid}/pending. Created only
  * by the importEmail function (functions/src/importEmail.js).
  * @typedef {object} PendingEmail
- * @property {string} id  gmail_<messageId>
- * @property {'gmail'} source
+ * @property {string} id  gmail_<messageId> (Splitwise items, splitwise_<expenseId>,
+ *   have other fields: see functions/src/splitwiseSync.js)
+ * @property {'gmail' | 'splitwise'} source
  * @property {string} sender  the Gmail account it came through
  * @property {string} messageId
  * @property {string} from
