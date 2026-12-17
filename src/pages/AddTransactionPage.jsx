@@ -233,6 +233,8 @@ export const AddTransactionPage = ({
       date: new Date(`${date}T${time}`),
       notes,
       splitAmount: isSplit && !isJointSource ? parseFloat(splitAmount) || 0 : 0,
+      // Kept through edits: tells this transaction's bank alert apart.
+      txnRef: initialData ? initialData.txnRef : prefill?.txnRef,
     };
     if (!initialData && prefill?.pendingId) {
       transactionData.pendingId = prefill.pendingId;

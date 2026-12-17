@@ -29,6 +29,8 @@
  * @property {string[]} involvedAccountIds  account ids, for the account filter
  * @property {Date | import('firebase/firestore').Timestamp} date
  * @property {string} [notes]
+ * @property {string} [txnRef]  the bank's transaction id (UPI/IMPS reference,
+ *   NEFT UTR) when added from an alert email; tells similar alerts apart
  * @property {boolean} [archived]  a read-only monthly summary of older
  *   transactions (src/lib/archive.js); dated the 1st of its month
  * @property {number} [archivedCount]  how many transactions it stands for

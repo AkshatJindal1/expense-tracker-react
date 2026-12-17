@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findAccountByLast4,
   isOwnName,
+  txnIdOf,
   merchantKey,
   parseAlert,
   parseDay,
@@ -72,6 +73,7 @@ describe('parseAlert: one test per sample email', () => {
       amount: 85000,
       last4: '3333',
       reference: 'NEFT/CITIN12345678901/ACME',
+      txnId: 'CITIN12345678901',
       date: ist('2026-11-27T02:02:30'),
     },
     'axis-account-debit-imps': {
@@ -141,6 +143,7 @@ describe('parseAlert: one test per sample email', () => {
       last4: '3333',
       merchant: 'TEST FRIEND',
       reference: 'UPI/P2A/333300003333/TEST FRIEND',
+      txnId: '333300003333',
       date: ist('2026-12-17T20:09:24'),
     },
     'axis-account-credit-summary': {
@@ -151,6 +154,7 @@ describe('parseAlert: one test per sample email', () => {
       last4: '3333',
       merchant: 'TESTFRIEND',
       reference: 'UPI/P2A/444400004444/TESTFRIEND/HDFC/UPI',
+      txnId: '444400004444',
       date: ist('2026-12-17T20:27:36'),
     },
     'hdfc-account-upi-debit': {
@@ -162,6 +166,7 @@ describe('parseAlert: one test per sample email', () => {
       last4: '7777',
       merchant: 'TEST FRIEND',
       reference: 'UPI/111100001111/TEST FRIEND',
+      txnId: '111100001111',
       date: ist('2026-12-17T00:00:00'),
       dateOnly: true,
     },
@@ -173,6 +178,7 @@ describe('parseAlert: one test per sample email', () => {
       last4: '7777',
       merchant: 'TEST FRIEND',
       reference: 'UPI/222200002222/TEST FRIEND',
+      txnId: '222200002222',
       date: ist('2026-12-17T00:00:00'),
       dateOnly: true,
     },
@@ -447,6 +453,29 @@ describe('possibleDuplicates', () => {
       { id: 'f', date: new Date(), alert: { kind: 'ignored' } },
     ];
     expect([...possibleDuplicates(items)].sort()).toEqual(['a', 'b']);
+  });
+
+  it('goes by the bank transaction id when both alerts have one', () => {
+    const items = [
+      item('a', { txnId: '111' }),
+      item('b', { txnId: '222' }), // same amount and time, another payment
+      item('c', { txnId: '111', date: new Date('2026-11-12T23:00:00Z') }),
+    ];
+    expect([...possibleDuplicates(items)].sort()).toEqual(['a', 'c']);
+  });
+});
+
+describe('txnIdOf', () => {
+  it('finds the reference number or UTR in a payment reference', () => {
+    expect(txnIdOf('IMPS/P2A/612345678901/TESTUSER')).toBe('612345678901');
+    expect(txnIdOf('UPI/P2A/333300003333/TEST FRIEND')).toBe('333300003333');
+    expect(txnIdOf('NEFT/CITIN12345678901/ACME')).toBe('CITIN12345678901');
+  });
+
+  it('is null without one', () => {
+    expect(txnIdOf('CITY CAFE')).toBeNull();
+    expect(txnIdOf('UPI/P2A/TESTFRIEND')).toBeNull();
+    expect(txnIdOf(null)).toBeNull();
   });
 });
 

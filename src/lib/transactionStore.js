@@ -56,6 +56,8 @@ export const prepareTransaction = (data, accounts) => {
     amountPaise: toPaise(data.amount),
     splitAmountPaise: toPaise(data.splitAmount),
   };
+  // The bank's transaction id, for a transaction added from an alert email.
+  if (typeof data.txnRef === 'string' && data.txnRef) tx.txnRef = data.txnRef;
   const myShare = computeMyShare(tx, accounts);
   if (myShare !== undefined) tx.myShare = myShare;
   const splitwisePaise = Math.round(

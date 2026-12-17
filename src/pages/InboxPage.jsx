@@ -206,6 +206,7 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
             amount: s.amount,
             date: s.date,
             accountId: s.sourceId || s.destinationId,
+            txnRef: item.alert.txnId,
           });
         } catch (err) {
           console.error('Duplicate check failed: ', err);
@@ -265,6 +266,7 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
       splitAmount: sw ? sw.suggestion.splitAmount : tx.splitAmount || 0,
       pendingId: item.id,
       alsoPendingId: sw?.id,
+      txnRef: item.alert.txnId || undefined,
       rememberMerchant: item.alert.merchant,
     };
   };
