@@ -603,32 +603,59 @@ const suggestedDate = (alert, emailDate) => {
 
 const DUPLICATE_WINDOW_MS = 15 * 60 * 1000;
 
+const whenOf = (item) => (item.alert.date || item.date)?.getTime() ?? 0;
+
 /**
- * Ids of emails that look like the same transaction as another one. When
- * both alerts carry the bank's transaction id, only the same id counts
- * (two real payments of the same amount have different ids). Otherwise:
- * same card/account ending, currency and amount within 15 minutes (banks
- * sometimes send an alert twice; it may also be a real repeat charge, so
- * the user decides).
+ * Emails that are copies of the same transaction: the same bank transaction
+ * id (e.g. an alert and a forwarded copy of it, or a bank sending it twice).
+ * Returns Map of the first email's id → ids of its later copies.
  * @param {{ id: string, alert: ReturnType<typeof parseAlert>, date: Date }[]} items
- * @returns {Set<string>}
+ * @returns {Map<string, string[]>}
+ */
+export const groupCopies = (items) => {
+  const byTxnId = new Map();
+  for (const item of items) {
+    if (item.alert.kind !== 'transaction' || !item.alert.txnId) continue;
+    const key = item.alert.txnId;
+    byTxnId.set(key, [...(byTxnId.get(key) || []), item]);
+  }
+  const copies = new Map();
+  for (const group of byTxnId.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => whenOf(a) - whenOf(b));
+    copies.set(
+      group[0].id,
+      group.slice(1).map((i) => i.id)
+    );
+  }
+  return copies;
+};
+
+/**
+ * Emails that may be the same transaction as another one, when that can't
+ * be told by transaction id: same card/account ending, currency and amount
+ * within 15 minutes (banks sometimes send an alert twice; it may also be a
+ * real repeat charge, so the user decides). Alerts that both carry a
+ * transaction id are never flagged: the id tells them apart (see
+ * groupCopies for the same id).
+ * Returns Map of email id → id of the email it looks like.
+ * @param {{ id: string, alert: ReturnType<typeof parseAlert>, date: Date }[]} items
+ * @returns {Map<string, string>}
  */
 export const possibleDuplicates = (items) => {
-  const found = new Set();
+  const found = new Map();
   const txs = items.filter((i) => i.alert.kind === 'transaction');
   txs.forEach((a, i) => {
     for (const b of txs.slice(i + 1)) {
-      const when = (x) => (x.alert.date || x.date)?.getTime() ?? 0;
-      const same =
-        a.alert.txnId && b.alert.txnId
-          ? a.alert.txnId === b.alert.txnId
-          : a.alert.last4 === b.alert.last4 &&
-            a.alert.currency === b.alert.currency &&
-            a.alert.amount === b.alert.amount &&
-            Math.abs(when(a) - when(b)) <= DUPLICATE_WINDOW_MS;
-      if (same) {
-        found.add(a.id);
-        found.add(b.id);
+      if (a.alert.txnId && b.alert.txnId) continue;
+      if (
+        a.alert.last4 === b.alert.last4 &&
+        a.alert.currency === b.alert.currency &&
+        a.alert.amount === b.alert.amount &&
+        Math.abs(whenOf(a) - whenOf(b)) <= DUPLICATE_WINDOW_MS
+      ) {
+        if (!found.has(a.id)) found.set(a.id, b.id);
+        if (!found.has(b.id)) found.set(b.id, a.id);
       }
     }
   });

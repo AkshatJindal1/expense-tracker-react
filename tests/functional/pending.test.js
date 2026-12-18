@@ -167,7 +167,7 @@ describe('reviewing imported emails', () => {
       uid,
       expense({
         pendingId: 'gmail_a',
-        alsoPendingId: 'splitwise_9',
+        alsoPendingIds: ['splitwise_9'],
         splitAmount: 200,
       })
     );

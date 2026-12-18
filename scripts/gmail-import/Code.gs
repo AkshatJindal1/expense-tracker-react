@@ -16,12 +16,15 @@ const LABEL = 'Transactions';
 // How far back each run looks. Emails already sent are remembered for longer
 // than this, so each is sent once.
 const LOOK_BACK = 'newer_than:2d';
+// Emails you sent or forwarded yourself share the alert's conversation, and
+// so its label; they are skipped.
+const NOT_MINE = '-from:me';
 const REMEMBER_MS = 4 * 24 * 60 * 60 * 1000;
 const MAX_TEXT = 50000; // the function rejects longer emails
 
 /** Run by the trigger. Sends new labelled emails. */
 function importEmails() {
-  sendMatching_(`label:${LABEL} ${LOOK_BACK}`);
+  sendMatching_(`label:${LABEL} ${LOOK_BACK} ${NOT_MINE}`);
 }
 
 /**
@@ -29,7 +32,7 @@ function importEmails() {
  * importOlder(30) for the last 30 days.
  */
 function importOlder(days) {
-  sendMatching_(`label:${LABEL} newer_than:${Number(days) || 30}d`);
+  sendMatching_(`label:${LABEL} newer_than:${Number(days) || 30}d ${NOT_MINE}`);
 }
 
 /**

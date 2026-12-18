@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   findAccountByLast4,
+  groupCopies,
   isOwnName,
   txnIdOf,
   merchantKey,
@@ -429,7 +430,7 @@ describe('suggestTransaction', () => {
   });
 });
 
-describe('possibleDuplicates', () => {
+describe('possibleDuplicates and groupCopies', () => {
   const item = (id, fields) => ({
     id,
     date: new Date('2026-11-12T19:10:00Z'),
@@ -439,11 +440,12 @@ describe('possibleDuplicates', () => {
       currency: 'INR',
       amount: 3279,
       date: new Date('2026-11-12T19:10:00Z'),
+      txnId: null,
       ...fields,
     },
   });
 
-  it('flags the same amount on the same card within 15 minutes', () => {
+  it('flags the same amount on the same card within 15 minutes, naming the other', () => {
     const items = [
       item('a'),
       item('b', { date: new Date('2026-11-12T19:12:00Z') }),
@@ -452,16 +454,26 @@ describe('possibleDuplicates', () => {
       item('e', { last4: '4444' }),
       { id: 'f', date: new Date(), alert: { kind: 'ignored' } },
     ];
-    expect([...possibleDuplicates(items)].sort()).toEqual(['a', 'b']);
+    expect([...possibleDuplicates(items)]).toEqual([
+      ['a', 'b'],
+      ['b', 'a'],
+    ]);
   });
 
-  it('goes by the bank transaction id when both alerts have one', () => {
+  it('never flags alerts that both carry a transaction id', () => {
+    const items = [item('a', { txnId: '111' }), item('b', { txnId: '222' })];
+    expect(possibleDuplicates(items).size).toBe(0);
+  });
+
+  it('groups emails with the same transaction id under the first one', () => {
     const items = [
-      item('a', { txnId: '111' }),
-      item('b', { txnId: '222' }), // same amount and time, another payment
-      item('c', { txnId: '111', date: new Date('2026-11-12T23:00:00Z') }),
+      item('fwd', { txnId: '111', date: new Date('2026-11-12T20:00:00Z') }),
+      item('alert', { txnId: '111' }),
+      item('other', { txnId: '222' }),
+      item('again', { txnId: '111', date: new Date('2026-11-12T21:00:00Z') }),
+      item('noid'),
     ];
-    expect([...possibleDuplicates(items)].sort()).toEqual(['a', 'c']);
+    expect([...groupCopies(items)]).toEqual([['alert', ['fwd', 'again']]]);
   });
 });
 

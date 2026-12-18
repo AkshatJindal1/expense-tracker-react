@@ -239,7 +239,7 @@ export const AddTransactionPage = ({
     if (!initialData && prefill?.pendingId) {
       transactionData.pendingId = prefill.pendingId;
       transactionData.rememberMerchant = prefill.rememberMerchant;
-      transactionData.alsoPendingId = prefill.alsoPendingId;
+      transactionData.alsoPendingIds = prefill.alsoPendingIds;
     }
     try {
       await onSave(transactionData);
