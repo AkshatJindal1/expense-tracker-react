@@ -99,6 +99,11 @@ service cloud.firestore {
         && (!('membershipNumber' in request.resource.data)
             || (request.resource.data.membershipNumber is string
                 && request.resource.data.membershipNumber.size() <= 30))
+        && (!('spendNeeded' in request.resource.data)
+            || (request.resource.data.spendNeeded is int
+                && request.resource.data.spendNeeded >= 1
+                && request.resource.data.spendWindow in
+                     ['previousQuarter', 'last3Months']))
         && (request.resource.data.kind == 'unlimited'
             || (request.resource.data.allowance is int
                 && request.resource.data.allowance >= 1

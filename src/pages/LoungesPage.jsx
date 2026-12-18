@@ -12,12 +12,17 @@ import {
   LOUNGE_PERIODS,
   LOUNGE_PROGRAMS,
   MONTH_NAMES,
+  SPEND_WINDOWS,
   describeStatus,
   loungeStatus,
   maskNumber,
   parseLounge,
+  spendStatus,
+  spendWindow,
 } from '../lib/lounges.js';
+import { CATALOG_CHECKED, suggestLounges } from '../lib/loungeCatalog.js';
 import {
+  cardSpend,
   deleteLounge,
   logVisit,
   loungeFromSnapshot,
@@ -70,6 +75,8 @@ const PickRow = ({ icon, label, value, onClick }) => (
   </button>
 );
 
+const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
 const emptyForm = {
   cardId: '',
   program: 'Priority Pass',
@@ -78,6 +85,8 @@ const emptyForm = {
   period: 'quarter',
   startMonth: '',
   membershipNumber: '',
+  spendNeeded: '',
+  spendWindow: 'previousQuarter',
   notes: '',
 };
 
@@ -100,6 +109,8 @@ export const LoungesPage = ({ onBack }) => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState({}); // id -> full number shown
+  const [spent, setSpent] = useState({}); // lounge id -> rupees in its window
+  const [skipped, setSkipped] = useState(() => new Set());
 
   useEffect(
     () =>
@@ -115,7 +126,22 @@ export const LoungesPage = ({ onBack }) => {
     [user.uid, showError]
   );
 
+  // Spend on the card in each spend-conditioned lounge's window.
+  useEffect(() => {
+    let live = true;
+    for (const l of lounges || []) {
+      if (!l.spendNeeded) continue;
+      cardSpend(db, user.uid, l.cardId, spendWindow(l.spendWindow))
+        .then((amount) => live && setSpent((s) => ({ ...s, [l.id]: amount })))
+        .catch((err) => console.error('Card spend failed: ', err));
+    }
+    return () => {
+      live = false;
+    };
+  }, [lounges, user.uid]);
+
   const cards = accounts.filter((a) => a.type === 'Credit Card');
+  const suggestions = lounges ? suggestLounges(cards, lounges, skipped) : [];
   const cardName = (id) => accountsById[id]?.name || 'Card removed';
 
   // Grouped by card, cards in name order.
@@ -142,6 +168,8 @@ export const LoungesPage = ({ onBack }) => {
             allowance: lounge.allowance ? String(lounge.allowance) : '',
             startMonth: lounge.startMonth || '',
             membershipNumber: lounge.membershipNumber || '',
+            spendNeeded: lounge.spendNeeded ? String(lounge.spendNeeded) : '',
+            spendWindow: lounge.spendWindow || 'previousQuarter',
             notes: lounge.notes || '',
           }
         : emptyForm
@@ -297,15 +325,43 @@ export const LoungesPage = ({ onBack }) => {
           )}
         </>
       )}
+      {form.program !== 'Card itself' && (
+        <TextField
+          icon="badge"
+          label={`${form.program === 'Other' ? 'Lounge' : form.program} card number (optional)`}
+          autoCapitalize="none"
+          autoComplete="off"
+          value={form.membershipNumber}
+          onChange={(e) => set('membershipNumber')(e.target.value)}
+          placeholder="The number on the membership card"
+        />
+      )}
       <TextField
-        icon="badge"
-        label={`${form.program === 'Other' ? 'Lounge' : form.program} card number (optional)`}
-        autoCapitalize="none"
-        autoComplete="off"
-        value={form.membershipNumber}
-        onChange={(e) => set('membershipNumber')(e.target.value)}
-        placeholder="The number on the membership card"
+        icon="payments"
+        label="Spend needed to unlock, ₹ (optional)"
+        inputMode="numeric"
+        value={form.spendNeeded}
+        onChange={(e) => set('spendNeeded')(e.target.value)}
+        placeholder="e.g. 75000"
       />
+      {String(form.spendNeeded).trim() && (
+        <PickRow
+          icon="date_range"
+          label="Spend counted"
+          value={SPEND_WINDOWS[form.spendWindow]}
+          onClick={() =>
+            openSelectionSheet(
+              'Spend counted',
+              Object.entries(SPEND_WINDOWS).map(([value, label]) => ({
+                value,
+                label,
+              })),
+              form.spendWindow,
+              set('spendWindow')
+            )
+          }
+        />
+      )}
       <TextField
         icon="notes"
         label="Notes (optional)"
@@ -332,7 +388,12 @@ export const LoungesPage = ({ onBack }) => {
 
   const renderLounge = (lounge) => {
     const { status } = lounge;
-    const out = !status.unlimited && status.remaining === 0;
+    const spend =
+      lounge.spendNeeded && lounge.id in spent
+        ? spendStatus(spent[lounge.id], lounge.spendNeeded)
+        : null;
+    const out =
+      (!status.unlimited && status.remaining === 0) || (spend && !spend.met);
     return (
       <div
         key={lounge.id}
@@ -352,9 +413,27 @@ export const LoungesPage = ({ onBack }) => {
                 : 'bg-secondary-container text-on-secondary-container'
             }`}
           >
-            {describeStatus(status, lounge.period)}
+            {spend && !spend.met
+              ? 'Locked'
+              : describeStatus(status, lounge.period)}
           </span>
         </div>
+        {lounge.spendNeeded && (
+          <p
+            className={`flex items-center gap-2 text-body-md ${
+              spend && !spend.met ? 'text-error' : 'text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {spend?.met ? 'lock_open' : 'lock'}
+            </span>
+            {spend
+              ? spend.met
+                ? `Unlocked: ${rupees(spend.spent)} of ${rupees(spend.needed)} spent ${SPEND_WINDOWS[lounge.spendWindow]}`
+                : `${rupees(spend.short)} short: ${rupees(spend.spent)} of ${rupees(spend.needed)} spent ${SPEND_WINDOWS[lounge.spendWindow]}`
+              : `Needs ${rupees(lounge.spendNeeded)} spend ${SPEND_WINDOWS[lounge.spendWindow]}`}
+          </p>
+        )}
         {lounge.membershipNumber && (
           <button
             type="button"
@@ -424,6 +503,51 @@ export const LoungesPage = ({ onBack }) => {
     <div className="page active px-4 pb-24 text-on-surface">
       <TopAppBar title="Lounge access" onBack={onBack} />
       {editing && renderForm()}
+      {!editing && suggestions.length > 0 && (
+        <div className="rounded-m3-lg bg-tertiary-container text-on-tertiary-container p-3 mb-4 space-y-2">
+          <p className="text-title-sm px-1">Suggested for your cards</p>
+          <p className="text-body-sm px-1">
+            From public card reviews, checked {CATALOG_CHECKED}. Banks change
+            these often: check before you rely on them, and edit after adding.
+          </p>
+          {suggestions.map(({ key, card, lounge }) => (
+            <div
+              key={key}
+              className="rounded-m3-md bg-surface-container-low text-on-surface p-3"
+            >
+              <p className="text-body-lg">
+                {cardName(lounge.cardId)} · {lounge.program}
+              </p>
+              <p className="text-body-sm text-on-surface-variant">
+                {lounge.kind === 'unlimited'
+                  ? 'Unlimited'
+                  : `${lounge.allowance} visits ${LOUNGE_PERIODS[lounge.period]}`}
+                {lounge.spendNeeded
+                  ? `, needs ${rupees(lounge.spendNeeded)} spend ${SPEND_WINDOWS[lounge.spendWindow]}`
+                  : ''}
+                . {lounge.notes}
+              </p>
+              <p className="text-label-sm text-on-surface-variant">{card}</p>
+              <div className="flex justify-end gap-1 pt-1">
+                <Button onClick={() => setSkipped((s) => new Set(s).add(key))}>
+                  Skip
+                </Button>
+                <Button
+                  filled
+                  onClick={() =>
+                    act(
+                      () => saveLounge(db, user.uid, lounge),
+                      'Could not add it. Please try again.'
+                    )
+                  }
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {lounges === null ? (
         <p className="text-body-md text-on-surface-variant px-1">Loading…</p>
       ) : sorted.length === 0 && !editing ? (

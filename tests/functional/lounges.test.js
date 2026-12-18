@@ -2,8 +2,16 @@
 // as an allowed user so the rules for users/{uid}/lounges apply.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+} from 'firebase/firestore';
+import {
+  cardSpend,
   deleteLounge,
   logVisit,
   loungeFromSnapshot,
@@ -69,6 +77,39 @@ describe('lounge access', () => {
     expect(await read()).toEqual([]);
   });
 
+  it('adds up the card spend in a window: Expenses paid from it only', async () => {
+    const txs = collection(db, 'users', uid, 'transactions');
+    const tx = (o) =>
+      addDoc(txs, {
+        categoryId: 'cat',
+        involvedAccountIds: ['card1'],
+        sourceId: 'card1',
+        destinationId: null,
+        type: 'Expense',
+        amountPaise: 100000,
+        splitAmountPaise: 0,
+        ...o,
+      });
+    await tx({ date: new Date('2026-08-10T10:00:00Z') });
+    await tx({
+      date: new Date('2026-09-10T10:00:00Z'),
+      splitAmountPaise: 40000,
+    });
+    await tx({ date: new Date('2026-10-02T10:00:00Z') }); // after the window
+    await tx({ date: new Date('2026-08-11T10:00:00Z'), sourceId: 'other' });
+    await tx({
+      date: new Date('2026-08-12T10:00:00Z'),
+      type: 'Transfer',
+      sourceId: 'bank',
+      destinationId: 'card1',
+    });
+    const spent = await cardSpend(db, uid, 'card1', {
+      start: new Date('2026-06-30T18:30:00Z'),
+      end: new Date('2026-09-30T18:30:00Z'),
+    });
+    expect(spent).toBe(2000);
+  });
+
   it('rules: owner only, with a valid shape', async () => {
     const other = testEnv.authenticatedContext(OTHER_ALLOWED).firestore();
     const ref = (d, u = uid) => doc(d, 'users', u, 'lounges', 'x');
@@ -92,6 +133,20 @@ describe('lounge access', () => {
       program: 'Visa',
       kind: 'unlimited',
       notes: '',
+      visits: [],
+    });
+    await assertFails(
+      setDoc(ref(db), {
+        ...counted,
+        spendNeeded: 5000,
+        spendWindow: 'x',
+        visits: [],
+      })
+    );
+    await setDoc(ref(db), {
+      ...counted,
+      spendNeeded: 75000,
+      spendWindow: 'previousQuarter',
       visits: [],
     });
   });

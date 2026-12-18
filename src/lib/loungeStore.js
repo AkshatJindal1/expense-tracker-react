@@ -1,6 +1,10 @@
 // Lounge access per card (users/{uid}/lounges/{id}, see lounges.js).
 import {
   addDoc,
+  getDocs,
+  orderBy,
+  query,
+  where,
   arrayRemove,
   arrayUnion,
   collection,
@@ -9,6 +13,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { fromPaise } from './money.js';
 import { toJsDate } from './transactions.js';
 
 export const loungesRef = (db, uid) => collection(db, 'users', uid, 'lounges');
@@ -49,4 +54,26 @@ export const undoLastVisit = (db, uid, lounge) => {
   return updateDoc(doc(loungesRef(db, uid), lounge.id), {
     visits: arrayRemove(last),
   });
+};
+
+/**
+ * Rupees spent on a card between `start` (inclusive) and `end`: Expenses
+ * paid from it, full amount (the bank counts the split part too).
+ */
+export const cardSpend = async (db, uid, cardId, { start, end }) => {
+  const snap = await getDocs(
+    query(
+      collection(db, 'users', uid, 'transactions'),
+      where('involvedAccountIds', 'array-contains', cardId),
+      where('type', '==', 'Expense'),
+      where('date', '>=', start),
+      where('date', '<', end),
+      orderBy('date', 'desc')
+    )
+  );
+  const paise = snap.docs
+    .map((d) => d.data())
+    .filter((tx) => tx.sourceId === cardId)
+    .reduce((sum, tx) => sum + (tx.amountPaise || 0), 0);
+  return fromPaise(paise);
 };

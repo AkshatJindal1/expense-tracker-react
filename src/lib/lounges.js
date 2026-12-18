@@ -9,9 +9,17 @@ export const LOUNGE_PROGRAMS = [
   'Visa',
   'Mastercard',
   'RuPay',
+  'LoungeKey',
   'Dreamfolks',
+  'Card itself',
   'Other',
 ];
+
+/** Spend windows a lounge benefit can depend on. */
+export const SPEND_WINDOWS = {
+  previousQuarter: 'in the previous calendar quarter',
+  last3Months: 'in the previous 3 calendar months',
+};
 
 export const LOUNGE_PERIODS = {
   quarter: 'per calendar quarter',
@@ -70,6 +78,32 @@ export const currentPeriod = (period, now = new Date(), startMonth = 1) => {
       return { start: null, end: null };
   }
 };
+
+/**
+ * The spend window ending before `now` (IST): the previous calendar quarter,
+ * or the 3 full calendar months before this one.
+ */
+export const spendWindow = (window, now = new Date()) => {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const year = ist.getUTCFullYear();
+  const month = ist.getUTCMonth();
+  if (window === 'previousQuarter') {
+    const first = month - (month % 3);
+    return {
+      start: istMidnight(year, first - 3),
+      end: istMidnight(year, first),
+    };
+  }
+  return { start: istMidnight(year, month - 3), end: istMidnight(year, month) };
+};
+
+/** Whether a spend condition is met: { met, spent, needed, short }. */
+export const spendStatus = (spent, needed) => ({
+  met: spent >= needed,
+  spent,
+  needed,
+  short: Math.max(needed - spent, 0),
+});
 
 /**
  * Where a lounge benefit stands now: unlimited, or allowance, visits used
@@ -140,6 +174,18 @@ export const parseLounge = (form) => {
       .slice(0, 500),
     ...(membershipNumber ? { membershipNumber } : {}),
   };
+  const spendNeeded = String(form.spendNeeded ?? '').trim();
+  if (spendNeeded) {
+    const amount = Number(spendNeeded.replace(/,/g, ''));
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100_000_000) {
+      return { error: 'Enter the spend needed in whole rupees.' };
+    }
+    if (!(form.spendWindow in SPEND_WINDOWS)) {
+      return { error: 'Pick when the spend counts.' };
+    }
+    common.spendNeeded = amount;
+    common.spendWindow = form.spendWindow;
+  }
   if (form.kind === 'unlimited') {
     return { lounge: { ...common, kind: 'unlimited' } };
   }

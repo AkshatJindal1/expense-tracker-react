@@ -4,8 +4,11 @@ import {
   describeStatus,
   loungeStatus,
   maskNumber,
+  spendStatus,
+  spendWindow,
   parseLounge,
 } from '../../src/lib/lounges.js';
+import { suggestLounges } from '../../src/lib/loungeCatalog.js';
 
 /** An IST wall-clock time as an instant. */
 const ist = (isoLocal) => new Date(`${isoLocal}+05:30`);
@@ -175,5 +178,88 @@ describe('membership card number', () => {
   it('is masked to its last four', () => {
     expect(maskNumber('1234 5678 9012')).toBe('···· 9012');
     expect(maskNumber('')).toBe('');
+  });
+});
+
+describe('spend condition', () => {
+  const now = ist('2026-12-18T10:00:00');
+
+  it('previous calendar quarter and previous 3 months (IST)', () => {
+    expect(spendWindow('previousQuarter', now)).toEqual({
+      start: ist('2026-07-01T00:00:00'),
+      end: ist('2026-10-01T00:00:00'),
+    });
+    expect(spendWindow('last3Months', now)).toEqual({
+      start: ist('2026-09-01T00:00:00'),
+      end: ist('2026-12-01T00:00:00'),
+    });
+    expect(spendWindow('previousQuarter', ist('2027-02-01T10:00:00'))).toEqual({
+      start: ist('2026-10-01T00:00:00'),
+      end: ist('2027-01-01T00:00:00'),
+    });
+  });
+
+  it('met or short', () => {
+    expect(spendStatus(80000, 75000)).toEqual({
+      met: true,
+      spent: 80000,
+      needed: 75000,
+      short: 0,
+    });
+    expect(spendStatus(60000, 75000)).toMatchObject({
+      met: false,
+      short: 15000,
+    });
+  });
+
+  it('is stored with its window', () => {
+    const base = { cardId: 'c1', program: 'Visa', kind: 'unlimited' };
+    expect(
+      parseLounge({
+        ...base,
+        spendNeeded: '75,000',
+        spendWindow: 'previousQuarter',
+      }).lounge
+    ).toMatchObject({ spendNeeded: 75000, spendWindow: 'previousQuarter' });
+    expect(
+      parseLounge({
+        ...base,
+        spendNeeded: 'abc',
+        spendWindow: 'previousQuarter',
+      }).error
+    ).toMatch(/spend/);
+    expect(parseLounge(base).lounge).not.toHaveProperty('spendNeeded');
+  });
+});
+
+describe('suggestLounges', () => {
+  const cards = [
+    { id: 'a', name: 'Magnus Burgundy' },
+    { id: 'b', name: 'HSBC Travel One CC' },
+    { id: 'c', name: 'Swiggy CC' },
+  ];
+
+  it('suggests what known cards give, minus what is added or skipped', () => {
+    const all = suggestLounges(cards, []);
+    expect(all.map((s) => s.key)).toEqual([
+      'a|Priority Pass',
+      'a|Card itself',
+      'b|Card itself',
+      'b|LoungeKey',
+    ]);
+    expect(all[2].lounge).toMatchObject({
+      cardId: 'b',
+      kind: 'counted',
+      allowance: 6,
+    });
+    // Every suggestion is a valid entry as it stands.
+    for (const s of all) expect(parseLounge(s.lounge).error).toBeUndefined();
+
+    const left = suggestLounges(
+      cards,
+      [{ cardId: 'a', program: 'Priority Pass' }],
+      new Set(['b|LoungeKey'])
+    );
+    expect(left.map((s) => s.key)).toEqual(['a|Card itself', 'b|Card itself']);
   });
 });
