@@ -109,6 +109,12 @@ export const MorePage = ({ onSignOut }) => {
           onClick={() => navigate('/inbox')}
         />
         <Row
+          icon="airline_seat_recline_extra"
+          label="Lounge access"
+          supporting="Which card gives which lounges, visits left"
+          onClick={() => navigate('/lounges')}
+        />
+        <Row
           icon="sync"
           label="Auto import"
           supporting="Bank alert emails and Splitwise"

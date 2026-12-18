@@ -87,6 +87,30 @@ service cloud.firestore {
       allow read, delete: if isOwner(userId);
     }
 
+    // Lounge access per credit card (src/lib/lounges.js); visits are dates.
+    match /users/{userId}/lounges/{loungeId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.cardId is string
+        && request.resource.data.program is string
+        && request.resource.data.kind in ['unlimited', 'counted']
+        && request.resource.data.visits is list
+        && request.resource.data.visits.size() <= 1000
+        && (!('membershipNumber' in request.resource.data)
+            || (request.resource.data.membershipNumber is string
+                && request.resource.data.membershipNumber.size() <= 30))
+        && (!('spendNeeded' in request.resource.data)
+            || (request.resource.data.spendNeeded is int
+                && request.resource.data.spendNeeded >= 1
+                && request.resource.data.spendWindow in
+                     ['previousQuarter', 'last3Months']))
+        && (request.resource.data.kind == 'unlimited'
+            || (request.resource.data.allowance is int
+                && request.resource.data.allowance >= 1
+                && request.resource.data.period in
+                     ['quarter', 'year', 'cardYear', 'total']));
+    }
+
     // Category last chosen per merchant for imported emails
     // (src/lib/emailParse.js), written with the transaction.
     match /users/{userId}/settings/merchantCategories {
