@@ -53,6 +53,7 @@ import { AddAccountPage } from './pages/AddAccountPage.jsx';
 import { AddCategoryPage } from './pages/AddCategoryPage.jsx';
 import { CleanUpPage } from './pages/CleanUpPage.jsx';
 import { AutoImportPage } from './pages/AutoImportPage.jsx';
+import { LoungesPage } from './pages/LoungesPage.jsx';
 import { InboxPage } from './pages/InboxPage.jsx';
 import { ConfirmationModal } from './components/ConfirmationModal.jsx';
 import { Spinner } from './components/Spinner.jsx';
@@ -567,6 +568,10 @@ function App() {
               <Route
                 path="/auto-import"
                 element={<AutoImportPage onBack={handleBack} />}
+              />
+              <Route
+                path="/lounges"
+                element={<LoungesPage onBack={handleBack} />}
               />
               <Route
                 path="/inbox"
