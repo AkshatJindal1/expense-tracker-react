@@ -4,6 +4,7 @@ import { EmptyState, SectionHeading, TopAppBar } from '../components/m3.jsx';
 import { useAppData } from '../context/appData.js';
 import { db } from '../firebase.js';
 import {
+  groupCopies,
   parseAlert,
   possibleDuplicates,
   suggestTransaction,
@@ -181,9 +182,19 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
       }),
     [pending, accounts, categories, user?.displayName, merchantCategories]
   );
-  const duplicates = useMemo(
-    () => possibleDuplicates(items.filter((i) => !isSplitwise(i))),
+  // Emails with the same bank transaction id show as one card: first
+  // email id → its copies. Others that only look alike are flagged.
+  const copies = useMemo(
+    () => groupCopies(items.filter((i) => !isSplitwise(i))),
     [items]
+  );
+  const isCopy = useMemo(() => new Set([...copies.values()].flat()), [copies]);
+  const duplicates = useMemo(
+    () =>
+      possibleDuplicates(
+        items.filter((i) => !isSplitwise(i) && !isCopy.has(i.id))
+      ),
+    [items, isCopy]
   );
   // Splitwise item id → email item id, and the reverse.
   const pairs = useMemo(() => pairWithAlerts(items), [items]);
@@ -265,7 +276,7 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
         : tx.notes,
       splitAmount: sw ? sw.suggestion.splitAmount : tx.splitAmount || 0,
       pendingId: item.id,
-      alsoPendingId: sw?.id,
+      alsoPendingIds: [...(copies.get(item.id) || []), sw?.id].filter(Boolean),
       txnRef: item.alert.txnId || undefined,
       rememberMerchant: item.alert.merchant,
     };
@@ -360,16 +371,20 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
 
   const handleDismiss = async (item) => {
     try {
-      await dismissPending(db, user.uid, item.id);
+      for (const id of [item.id, ...(copies.get(item.id) || [])]) {
+        await dismissPending(db, user.uid, id);
+      }
     } catch (err) {
       console.error('Dismiss failed: ', err);
       showError('Could not dismiss it. Please try again.');
     }
   };
 
-  // A paired Splitwise item shows on its email's card instead.
+  // A paired Splitwise item shows on its email's card instead, and a copy
+  // of an alert on the first email's card.
   const toReview = items.filter(
-    (i) => i.alert.kind === 'transaction' && !pairs.has(i.id)
+    (i) =>
+      i.alert.kind === 'transaction' && !pairs.has(i.id) && !isCopy.has(i.id)
   );
   const changed = items.filter((i) => i.alert.kind === 'changed');
   const unrecognised = items.filter((i) => i.alert.kind === 'unrecognised');
@@ -410,10 +425,27 @@ export const InboxPage = ({ onBack, onAdd, onEdit }) => {
           </span>
         </div>
 
-        {(duplicates.has(item.id) || similar[item.id] || tx.foreign || sw) && (
+        {(duplicates.has(item.id) ||
+          copies.has(item.id) ||
+          similar[item.id] ||
+          tx.foreign ||
+          sw) && (
           <div className="flex flex-wrap gap-2">
+            {copies.has(item.id) && (
+              <Badge icon="mail">
+                Received in {copies.get(item.id).length + 1} emails (same
+                transaction id)
+              </Badge>
+            )}
             {duplicates.has(item.id) && (
-              <Badge icon="content_copy">Possible duplicate alert</Badge>
+              <Badge icon="content_copy">
+                Looks like the{' '}
+                {formatWhen(
+                  byId.get(duplicates.get(item.id))?.suggestion?.date ??
+                    byId.get(duplicates.get(item.id))?.date
+                )}{' '}
+                alert: may be a duplicate
+              </Badge>
             )}
             {sw && (
               <Badge icon="group">Split on Splitwise: {sw.description}</Badge>

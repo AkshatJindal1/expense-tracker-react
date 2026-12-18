@@ -118,8 +118,8 @@ export const applyTransactionEffects = (
 /**
  * Creates the transaction, or replaces it when `transactionData.id` is set.
  * Takes rupees and ids. Returns the transaction id. A new transaction made
- * from the Inbox passes `pendingId` (and `alsoPendingId` when an email and
- * its Splitwise entry make one transaction): those items are marked added
+ * from the Inbox passes `pendingId` (and `alsoPendingIds`: copies of the
+ * same alert, or its Splitwise entry, that make one transaction): those items are marked added
  * in the same write, so they can't be added twice. An edit may pass
  * `pendingId` too (a Splitwise split put on an existing transaction, or a
  * change on Splitwise applied). With `rememberMerchant` (the merchant name
@@ -141,8 +141,13 @@ const markPendingAdded = (writer, db, uid, pendingId, transactionId) =>
   });
 
 export const saveTransaction = async (db, uid, transactionData) => {
-  const { id, pendingId, alsoPendingId, rememberMerchant, ...data } =
-    transactionData;
+  const {
+    id,
+    pendingId,
+    alsoPendingIds = [],
+    rememberMerchant,
+    ...data
+  } = transactionData;
   const transactionsRef = collection(db, 'users', uid, 'transactions');
   const accounts = await fetchAccounts(db, uid);
   const finalData = prepareTransaction(data, accounts);
@@ -166,8 +171,8 @@ export const saveTransaction = async (db, uid, transactionData) => {
   batch.set(txRef, finalData);
   if (pendingId) {
     markPendingAdded(batch, db, uid, pendingId, txRef.id);
-    if (alsoPendingId) {
-      markPendingAdded(batch, db, uid, alsoPendingId, txRef.id);
+    for (const otherId of alsoPendingIds) {
+      markPendingAdded(batch, db, uid, otherId, txRef.id);
     }
     const field = merchantCategoryField(finalData.type, rememberMerchant);
     if (field) {
