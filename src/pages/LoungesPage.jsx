@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { onSnapshot } from 'firebase/firestore';
 import {
   EmptyState,
@@ -227,8 +227,24 @@ export const LoungesPage = ({ onBack }) => {
     }
   };
 
+  // The form opens where it was asked for (in place of the card being
+  // edited, or at the top for a new one), so keep it in view.
+  const formRef = useRef(null);
+  const editingId = editing === 'new' ? 'new' : editing?.id;
+  useEffect(() => {
+    if (editingId) {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [editingId]);
+
   const renderForm = () => (
-    <div className="rounded-m3-lg bg-surface-container p-3 space-y-3 mb-4">
+    <div
+      key="form"
+      ref={formRef}
+      className={`rounded-m3-lg bg-surface-container p-3 space-y-3 scroll-mt-20 ${
+        editing === 'new' ? 'mb-4' : ''
+      }`}
+    >
       <p className="text-title-md px-1">
         {editing === 'new' ? 'Add lounge access' : 'Edit lounge access'}
       </p>
@@ -502,8 +518,8 @@ export const LoungesPage = ({ onBack }) => {
   return (
     <div className="page active px-4 pb-24 text-on-surface">
       <TopAppBar title="Lounge access" onBack={onBack} />
-      {editing && renderForm()}
-      {!editing && suggestions.length > 0 && (
+      {editing === 'new' && renderForm()}
+      {editing !== 'new' && suggestions.length > 0 && (
         <div className="rounded-m3-lg bg-tertiary-container text-on-tertiary-container p-3 mb-4 space-y-2">
           <p className="text-title-sm px-1">Suggested for your cards</p>
           <p className="text-body-sm px-1">
@@ -556,7 +572,13 @@ export const LoungesPage = ({ onBack }) => {
           how many visits are left.
         </EmptyState>
       ) : (
-        <div className="space-y-3">{sorted.map(renderLounge)}</div>
+        <div className="space-y-3">
+          {sorted.map((lounge) =>
+            editing !== 'new' && editing?.id === lounge.id
+              ? renderForm()
+              : renderLounge(lounge)
+          )}
+        </div>
       )}
       {!editing && (
         <PageFab
