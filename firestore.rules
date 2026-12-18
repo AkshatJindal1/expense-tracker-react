@@ -96,6 +96,9 @@ service cloud.firestore {
         && request.resource.data.kind in ['unlimited', 'counted']
         && request.resource.data.visits is list
         && request.resource.data.visits.size() <= 1000
+        && (!('membershipNumber' in request.resource.data)
+            || (request.resource.data.membershipNumber is string
+                && request.resource.data.membershipNumber.size() <= 30))
         && (request.resource.data.kind == 'unlimited'
             || (request.resource.data.allowance is int
                 && request.resource.data.allowance >= 1

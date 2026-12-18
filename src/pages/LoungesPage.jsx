@@ -14,6 +14,7 @@ import {
   MONTH_NAMES,
   describeStatus,
   loungeStatus,
+  maskNumber,
   parseLounge,
 } from '../lib/lounges.js';
 import {
@@ -76,6 +77,7 @@ const emptyForm = {
   allowance: '',
   period: 'quarter',
   startMonth: '',
+  membershipNumber: '',
   notes: '',
 };
 
@@ -97,6 +99,7 @@ export const LoungesPage = ({ onBack }) => {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState({}); // id -> full number shown
 
   useEffect(
     () =>
@@ -138,6 +141,7 @@ export const LoungesPage = ({ onBack }) => {
             ...lounge,
             allowance: lounge.allowance ? String(lounge.allowance) : '',
             startMonth: lounge.startMonth || '',
+            membershipNumber: lounge.membershipNumber || '',
             notes: lounge.notes || '',
           }
         : emptyForm
@@ -294,6 +298,15 @@ export const LoungesPage = ({ onBack }) => {
         </>
       )}
       <TextField
+        icon="badge"
+        label={`${form.program === 'Other' ? 'Lounge' : form.program} card number (optional)`}
+        autoCapitalize="none"
+        autoComplete="off"
+        value={form.membershipNumber}
+        onChange={(e) => set('membershipNumber')(e.target.value)}
+        placeholder="The number on the membership card"
+      />
+      <TextField
         icon="notes"
         label="Notes (optional)"
         value={form.notes}
@@ -342,6 +355,30 @@ export const LoungesPage = ({ onBack }) => {
             {describeStatus(status, lounge.period)}
           </span>
         </div>
+        {lounge.membershipNumber && (
+          <button
+            type="button"
+            onClick={() =>
+              setShown((s) => ({ ...s, [lounge.id]: !s[lounge.id] }))
+            }
+            className="flex items-center gap-2 text-body-md text-on-surface"
+            aria-label={
+              shown[lounge.id] ? 'Hide card number' : 'Show card number'
+            }
+          >
+            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+              badge
+            </span>
+            <span className="font-mono tracking-wide">
+              {shown[lounge.id]
+                ? lounge.membershipNumber
+                : maskNumber(lounge.membershipNumber)}
+            </span>
+            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+              {shown[lounge.id] ? 'visibility_off' : 'visibility'}
+            </span>
+          </button>
+        )}
         {lounge.notes && <p className="text-body-md">{lounge.notes}</p>}
         <p className="text-body-sm text-on-surface-variant">
           {[

@@ -3,6 +3,7 @@ import {
   currentPeriod,
   describeStatus,
   loungeStatus,
+  maskNumber,
   parseLounge,
 } from '../../src/lib/lounges.js';
 
@@ -148,5 +149,31 @@ describe('parseLounge', () => {
         period: 'cardYear',
       }).error
     ).toMatch(/month/);
+  });
+});
+
+describe('membership card number', () => {
+  const base = { cardId: 'c1', program: 'Priority Pass', kind: 'unlimited' };
+
+  it('is optional, trimmed, and kept when given', () => {
+    expect(parseLounge(base).lounge).not.toHaveProperty('membershipNumber');
+    expect(
+      parseLounge({ ...base, membershipNumber: '  1234  5678 9012 ' }).lounge
+        .membershipNumber
+    ).toBe('1234 5678 9012');
+  });
+
+  it('refuses anything that is not a card number', () => {
+    expect(parseLounge({ ...base, membershipNumber: '12' }).error).toMatch(
+      /4 to 30/
+    );
+    expect(
+      parseLounge({ ...base, membershipNumber: '1234<script>' }).error
+    ).toMatch(/4 to 30/);
+  });
+
+  it('is masked to its last four', () => {
+    expect(maskNumber('1234 5678 9012')).toBe('···· 9012');
+    expect(maskNumber('')).toBe('');
   });
 });

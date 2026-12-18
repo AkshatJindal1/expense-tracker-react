@@ -110,29 +110,38 @@ export const describeStatus = (status, period) => {
   return `${status.remaining} of ${status.allowance} left ${when}`;
 };
 
+/** "1234 5678 9012" → "···· 9012", to tell cards apart at a glance. */
+export const maskNumber = (number) =>
+  number ? `···· ${number.replace(/[\s-]/g, '').slice(-4)}` : '';
+
 /**
- * The fields to store from the form, or { error }.
+ * The fields to store from the form, or { error }. `membershipNumber` is
+ * the program's own card number (e.g. the Priority Pass card), optional.
  * @param {{ cardId: string, program: string, kind: string,
  *   allowance?: string|number, period?: string, startMonth?: string|number,
- *   notes?: string }} form
+ *   membershipNumber?: string, notes?: string }} form
  */
 export const parseLounge = (form) => {
   if (!form.cardId) return { error: 'Pick the card.' };
   if (!LOUNGE_PROGRAMS.includes(form.program)) {
     return { error: 'Pick the program.' };
   }
-  const notes = String(form.notes || '')
+  const membershipNumber = String(form.membershipNumber || '')
     .trim()
-    .slice(0, 500);
+    .replace(/\s+/g, ' ');
+  if (membershipNumber && !/^[A-Za-z0-9 -]{4,30}$/.test(membershipNumber)) {
+    return { error: 'The card number should be 4 to 30 letters or digits.' };
+  }
+  const common = {
+    cardId: form.cardId,
+    program: form.program,
+    notes: String(form.notes || '')
+      .trim()
+      .slice(0, 500),
+    ...(membershipNumber ? { membershipNumber } : {}),
+  };
   if (form.kind === 'unlimited') {
-    return {
-      lounge: {
-        cardId: form.cardId,
-        program: form.program,
-        kind: 'unlimited',
-        notes,
-      },
-    };
+    return { lounge: { ...common, kind: 'unlimited' } };
   }
   if (form.kind !== 'counted') return { error: 'Pick unlimited or counted.' };
   const allowance = Number(form.allowance);
@@ -140,14 +149,7 @@ export const parseLounge = (form) => {
     return { error: 'Enter how many visits, 1 to 100.' };
   }
   if (!(form.period in LOUNGE_PERIODS)) return { error: 'Pick the period.' };
-  const lounge = {
-    cardId: form.cardId,
-    program: form.program,
-    kind: 'counted',
-    allowance,
-    period: form.period,
-    notes,
-  };
+  const lounge = { ...common, kind: 'counted', allowance, period: form.period };
   if (form.period === 'cardYear') {
     const startMonth = Number(form.startMonth);
     if (!Number.isInteger(startMonth) || startMonth < 1 || startMonth > 12) {

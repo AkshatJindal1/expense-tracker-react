@@ -44,7 +44,10 @@ const counted = {
 
 describe('lounge access', () => {
   it('saves, logs and undoes visits, and keeps visits through an edit', async () => {
-    const id = await saveLounge(db, uid, counted);
+    const id = await saveLounge(db, uid, {
+      ...counted,
+      membershipNumber: '1234 5678 9012',
+    });
     const first = new Date('2026-12-01T10:00:00Z');
     const second = new Date('2026-12-10T10:00:00Z');
     await logVisit(db, uid, id, first);
@@ -56,6 +59,7 @@ describe('lounge access', () => {
     await saveLounge(db, uid, { ...counted, allowance: 6 }, lounge);
     [lounge] = await read();
     expect(lounge).toMatchObject({ allowance: 6, visits: [first, second] });
+    expect(lounge).not.toHaveProperty('membershipNumber'); // edited out
 
     await undoLastVisit(db, uid, lounge);
     [lounge] = await read();
@@ -80,6 +84,9 @@ describe('lounge access', () => {
       setDoc(ref(db), { ...counted, period: 'week', visits: [] })
     );
     await assertFails(setDoc(ref(db), { ...counted, visits: 'no' }));
+    await assertFails(
+      setDoc(ref(db), { ...counted, membershipNumber: 7, visits: [] })
+    );
     await setDoc(ref(db), {
       cardId: 'c',
       program: 'Visa',

@@ -72,7 +72,7 @@ users/{uid}/pending/{splitwise_<expenseId>}  Splitwise expense waiting for revie
                                            deleted, status ('new'|'added'|'changed'|'dismissed'), transactionId,
                                            previous (amounts the transaction was made from, while 'changed')
 users/{uid}/lounges/{id}                   lounge access per credit card: cardId, program, kind ('unlimited'|'counted'),
-                                           allowance, period ('quarter'|'year'|'cardYear'|'total'), startMonth, notes, visits (dates)
+                                           allowance, period ('quarter'|'year'|'cardYear'|'total'), startMonth, membershipNumber (the program's card no.), notes, visits (dates)
 users/{uid}/settings/splitwise             sync status for the app (server-written): linked, name, lastSyncAt, lastError
 splitwiseLinks/{uid}                       Splitwise API key (owner write-only, never readable) + server sync state
 ```
